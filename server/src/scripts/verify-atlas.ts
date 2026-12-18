@@ -15,8 +15,11 @@ async function main() {
   const connection = mongoose.createConnection();
   try {
     await connection.openUri(uri, {
-      dbName: 'incidentflow_verification', serverSelectionTimeoutMS: 10000,
+      dbName: 'incidentflow_verify', serverSelectionTimeoutMS: 10000,
     });
+    if (connection.db?.databaseName !== 'incidentflow_verify') {
+      throw new Error('Unexpected verification database');
+    }
     const result = await verifyTransactions(connection);
     console.info('Atlas verification passed. Temporary records removed.', result);
   } finally {

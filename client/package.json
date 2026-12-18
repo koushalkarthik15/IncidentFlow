@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "build": "tsc --noEmit && vite build",
-    "dev": "vite"
+    "build": "tsc --noEmit && vite build --configLoader runner",
+    "dev": "vite --configLoader runner"
   },
   "dependencies": {
     "@incidentflow/shared": "0.0.0",

@@ -15,4 +15,4 @@ Express. For production, stop development, run `npm.cmd run build` then
 `npm.cmd start` and visit http://localhost:3000 or the configured port.
 
 See [architecture](docs/ARCHITECTURE.md), [verification results and commands](docs/TESTING.md)
-and [AI usage](docs/AI_USAGE.md). Installation and runtime checks are pending.
+and [AI usage](docs/AI_USAGE.md).
