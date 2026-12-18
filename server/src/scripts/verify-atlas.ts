@@ -1,4 +1,4 @@
-import '../config.js';
+import '../env.js';
 import mongoose from 'mongoose';
 import { verifyTransactions } from '../transactions.js';
 

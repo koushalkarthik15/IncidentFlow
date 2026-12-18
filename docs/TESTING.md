@@ -1,6 +1,131 @@
 # Verification
 
-## Current results
+## Phase 2 verification complete
+
+The developer independently verified the final Phase 2 implementation,
+including provisioning the four demo accounts in the approved Atlas
+`incidentflow_dev` database and repeating the seed without creating duplicates.
+The full and production-only npm audits each reported zero vulnerabilities
+before the compatibility fix. The fix introduced no dependency changes.
+
+After the fix, CodeZero ran typecheck, lint, tests and build successfully.
+All 43 tests passed across five files. The existing Rollup warnings remain.
+CodeZero tested Atlas settings offline and used MongoMemoryReplSet for
+database operations. Only the developer ran the live Atlas seed.
+The separate `verify:atlas` command checks transactions in `incidentflow_verify`.
+
+### Repeat the checks
+
+For a repeatable check without external writes, run from the project root
+in PowerShell and stop at the first failure.
+
+```powershell
+npm.cmd run typecheck
+npm.cmd run lint
+npm.cmd test
+npm.cmd run build
+git diff --check
+```
+
+For a deliberate development seed, follow README.md and check your target
+independently. A local invocation can write remotely if MONGODB_URI selects
+Atlas. In a new PowerShell session set the opt-ins only for that session.
+Keep the database URI and DEMO_PASSWORD in your private configuration.
+
+```powershell
+$env:ALLOW_DEMO_SEED = 'true'
+# Atlas only. Leave these two lines out for local MongoDB.
+$env:ALLOW_ATLAS_SEED = 'true'
+$env:ATLAS_SEED_ALLOWED_HOST = Read-Host 'Approved development SRV hostname only'
+try {
+  npm.cmd run seed
+  if ($LASTEXITCODE -ne 0) { throw 'First seed failed' }
+  npm.cmd run seed
+  if ($LASTEXITCODE -ne 0) { throw 'Repeat seed failed' }
+} finally {
+  $env:ALLOW_DEMO_SEED = 'false'
+  $env:ALLOW_ATLAS_SEED = 'false'
+  Remove-Item Env:ATLAS_SEED_ALLOWED_HOST -ErrorAction SilentlyContinue
+}
+```
+
+Expect four creations on an empty database, fewer if matching demo records
+exist, then zero on the second run. Existing passwords, roles and inactive
+flags must remain unchanged. Do not share the initial administrator password.
+
+## Phase 2 results before the Atlas compatibility fix
+
+CodeZero ran the following checks on Node 22.17.1 with npm 10.9.2.
+
+| Check | Result |
+| --- | --- |
+| npm.cmd run typecheck and npm.cmd run lint | Both passed. |
+| npm.cmd test | 24 tests passed across four files, including the original transaction tests. |
+| npm.cmd run build | Passed. Rollup warned about Zod annotations and a 576.21 kB minified bundle. |
+| Compiled smoke | A temporary isolated Vitest harness ran scripts/smoke.mjs against the built Express app on a random loopback port. Health, API errors, deep links and React script delivery passed. |
+| npm.cmd audit and npm.cmd audit --omit=dev | CodeZero could not reach the registry. The developer independently reported zero vulnerabilities for both. |
+
+The developer independently confirmed typecheck, lint, 24 tests, production
+build and Git diff checks before this fix. Check the live Vite proxy with
+`npm.cmd run smoke` during development and check browser rendering separately.
+The compiled smoke harness has been removed. It did not use local credentials,
+run the seed command or verify a browser session.
+
+## Phase 2 manual API check
+
+Follow README.md to configure the local server and explicitly seed a private
+development database. Start development and run the following in a separate
+PowerShell terminal. Disable request tracing and transcript recording. Use
+the original demo password at the prompt. The password and CSRF values stay
+out of the command history. The session cookie is held in a WebRequestSession.
+
+```powershell
+$origin = 'http://127.0.0.1:5173'
+$api = "$origin/api/v1"
+$initial = Invoke-RestMethod "$api/auth/csrf" -SessionVariable jar
+$headers = @{ Origin = $origin; 'X-CSRF-Token' = $initial.data.csrfToken }
+$account = Get-Credential -UserName 'member1@incidentflow.example' -Message 'Local demo account'
+try {
+  $body = @{ email = $account.UserName; password = $account.GetNetworkCredential().Password } | ConvertTo-Json
+  $login = Invoke-RestMethod "$api/auth/login" -Method Post -WebSession $jar -Headers $headers -ContentType 'application/json' -Body $body
+} finally {
+  Remove-Variable body,account -ErrorAction SilentlyContinue
+}
+$headers['X-CSRF-Token'] = $login.data.csrfToken
+(Invoke-RestMethod "$api/auth/me" -WebSession $jar).data
+(Invoke-RestMethod "$api/users" -WebSession $jar).data
+$old = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+foreach ($cookie in $jar.Cookies.GetCookies([uri]$api)) {
+  $old.Cookies.Add([uri]$api, [System.Net.Cookie]::new($cookie.Name, $cookie.Value, '/'))
+}
+Invoke-RestMethod "$api/auth/logout" -Method Post -WebSession $jar -Headers $headers
+try {
+  $null = Invoke-RestMethod "$api/auth/me" -WebSession $old
+  throw 'Old session was accepted'
+} catch {
+  if ([int]$_.Exception.Response.StatusCode -ne 401) { throw }
+  'Old session rejected (401)'
+}
+Remove-Variable initial,headers,login,old,jar,cookie
+```
+
+Expect 200 for the token, login, current user and active list, then an empty
+204 on logout. The list includes only id, name, role and isActive. Use
+the renewed token after login. Send a fresh GET /auth/csrf after expiry.
+
+Errors include error and requestId. Malformed JSON returns 400, invalid
+credentials or missing authentication 401, bad CSRF, origin or role 403,
+invalid login fields 422 and throttling 429 with Retry-After. Unexpected
+errors return 500 without internal details. The body limit remains 100 KB.
+
+The isolated auth tests generate credentials, create a local replica set
+and use cookie agents. They exercise role changes, deactivation, generic
+failures, strict inputs, CSRF rotation and isolation, logout replay, stored
+expiry timestamps, independent rate limits, DTOs, logs, password hashing
+and insert-only seeding. The role probe exists only in the test router.
+The transaction suite continues to verify real commit and abort behavior.
+
+## Phase 1 verification history
 
 The developer confirmed that all Phase 1 and 1.1 checks passed locally,
 including the checks that CodeZero could not complete in its environment.

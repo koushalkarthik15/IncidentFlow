@@ -1,14 +1,25 @@
-import { config } from 'dotenv';
-import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 
-config({ path: fileURLToPath(new URL('../../.env', import.meta.url)), quiet: true });
+export const mongoUri = z.string().regex(/^mongodb(?:\+srv)?:\/\/\S+$/);
+const origin = z.url({ protocol: /^https?$/ }).refine(value => new URL(value).origin === value);
+const secret = z.string().regex(/^[a-f0-9]{64,}$/i);
+export type AppConfig = ReturnType<typeof readConfig>;
 
 export function readConfig() {
   const result = z.object({
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
-    MONGODB_URI: z.string().regex(/^mongodb(?:\+srv)?:\/\/\S+$/),
+    MONGODB_URI: mongoUri,
   }).safeParse(process.env);
   if (!result.success) throw new Error('Invalid PORT or MONGODB_URI');
-  return result.data;
+  const auth = z.object({
+    NODE_ENV: z.enum(['development', 'test', 'production']),
+    SESSION_SECRET: secret,
+    APP_ORIGIN: origin,
+    TRUST_PROXY: z.enum(['false', 'loopback']).default('false'),
+  }).safeParse(process.env);
+  if (!auth.success || (auth.data.NODE_ENV === 'production' &&
+    !auth.data.APP_ORIGIN.startsWith('https://'))) {
+    throw new Error('Invalid authentication configuration');
+  }
+  return { ...result.data, ...auth.data };
 }

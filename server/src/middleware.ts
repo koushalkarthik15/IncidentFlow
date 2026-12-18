@@ -1,5 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import type { ErrorRequestHandler, RequestHandler } from 'express';
+import type { ErrorRequestHandler, RequestHandler, Response } from 'express';
+
+export function reject(res: Response, status: number, error: string) {
+  res.status(status).json({ error, requestId: res.getHeader('X-Request-Id') });
+}
 
 export const requestContext: RequestHandler = (req, res, next) => {
   const requestId = randomUUID();

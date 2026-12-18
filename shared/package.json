@@ -3,7 +3,10 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "exports": "./dist/index.js",
+  "exports": {
+    ".": "./dist/index.js",
+    "./auth": "./dist/auth.js"
+  },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "tsc",
