@@ -1,0 +1,9 @@
+@import "tailwindcss";
+
+body {
+  @apply min-h-screen bg-slate-50 text-slate-900 antialiased;
+}
+
+[aria-live] span {
+  @apply size-3 rounded-full;
+}

@@ -1,0 +1,30 @@
+{
+  "name": "incidentflow",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "shared",
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "build:shared": "npm run build -w shared",
+    "build": "npm run build --workspaces",
+    "typecheck": "npm run build:shared && npm run typecheck --workspaces",
+    "lint": "eslint .",
+    "test": "npm run build:shared && npm test -w server",
+    "dev": "npm run build:shared && concurrently -k \"npm run dev -w shared\" \"npm run dev -w server\" \"npm run dev -w client\"",
+    "start": "npm start -w server",
+    "verify:atlas": "npm run verify:atlas -w server",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "devDependencies": {
+    "typescript": "~5.9.2",
+    "eslint": "^9.35.0",
+    "@eslint/js": "^9.35.0",
+    "typescript-eslint": "^8.43.0",
+    "prettier": "^3.6.2",
+    "concurrently": "^9.2.1",
+    "@types/node": "^22.17.1"
+  }
+}
