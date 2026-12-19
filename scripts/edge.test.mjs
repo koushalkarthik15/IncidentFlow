@@ -15,7 +15,7 @@ test('Pages restricts the target, keeps the session cookie and never follows red
     new globalThis.Response(null, { status: 204, headers: { 'Set-Cookie': 'incidentflow.sid=next; Secure' } }));
   assert.equal((await onRequest({ request, env: {} })).status, 502);
   assert.equal(upstream.mock.callCount(), 0);
-  const result = await onRequest({ request, env });
+  const result = await onRequest({ request, env: { ...env, API_ORIGIN: env.API_ORIGIN + '/' } });
   const [url, options] = upstream.mock.calls[0].arguments;
   assert.equal(url, env.API_ORIGIN + '/api/v1/incidents?page=2');
   assert.equal(options.redirect, 'manual');
