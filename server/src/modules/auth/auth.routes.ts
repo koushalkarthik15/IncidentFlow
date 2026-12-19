@@ -9,6 +9,7 @@ import { csrf, newToken } from '../../middleware/csrf.js';
 import { expiration, invalidate, sessionAction, sessions } from '../../middleware/session.js';
 import { users } from '../users/user.model.js';
 import { createVerifier } from './password.js';
+import { incidentRoutes } from '../incidents/incident.routes.js';
 
 export async function accountRoutes(connection: Connection, config: AppConfig) {
   const model = users(connection);
@@ -28,6 +29,7 @@ export async function accountRoutes(connection: Connection, config: AppConfig) {
     handler: (_req, res) => reject(res, 429, 'Too many requests'),
   }));
   router.use(middleware, expiration, csrf(config.APP_ORIGIN));
+  router.use('/incidents', await incidentRoutes(connection, authenticated));
   router.get('/auth/csrf', (req, res) => {
     req.session.startedAt ??= Date.now();
     req.session.csrfToken ??= newToken();

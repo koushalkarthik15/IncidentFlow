@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./dist/index.js",
-    "./auth": "./dist/auth.js"
+    "./auth": "./dist/auth.js",
+    "./incidents": "./dist/incidents.js"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

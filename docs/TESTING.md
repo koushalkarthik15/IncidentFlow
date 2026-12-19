@@ -1,5 +1,81 @@
 # Verification
 
+## Phase 3 incident verification
+
+CodeZero verified typechecking, lint and 56 passing tests across six files.
+The developer confirmed that the production build, both npm audits,
+isolated smoke checks and independent verification passed.
+
+The following workflow writes a single
+incident and soft-deletes it. Run it yourself only against your authorized
+development database with provisioned member and administrator accounts.
+Start npm.cmd run dev with APP_ORIGIN matching the exact Vite origin below.
+Do not enable tracing or transcripts. In a new PowerShell terminal run
+
+```powershell
+$origin = 'http://127.0.0.1:5173'
+$api = "$origin/api/v1"
+$base = "$api/incidents"
+function New-IncidentFlowLogin($email) {
+  $first = Invoke-RestMethod "$api/auth/csrf" -SessionVariable cookies
+  $headers = @{ Origin = $origin; 'X-CSRF-Token' = $first.data.csrfToken }
+  $cred = Get-Credential -UserName $email -Message 'Development account'
+  $payload = @{ email = $email; password = $cred.GetNetworkCredential().Password } | ConvertTo-Json
+  $login = Invoke-RestMethod "$api/auth/login" -Method Post -WebSession $cookies -Headers $headers -ContentType 'application/json' -Body $payload -ErrorAction Stop
+  $headers['X-CSRF-Token'] = $login.data.csrfToken
+  return @{ WebSession = $cookies; Headers = $headers; ErrorAction = 'Stop' }
+}
+function Assert-IncidentFlowStatus([int]$expected, [scriptblock]$operation) {
+  try { $null = & $operation }
+  catch {
+    if ([int]$_.Exception.Response.StatusCode -ne $expected) { throw }
+    Write-Output "Confirmed HTTP $expected"
+    return
+  }
+  throw "Expected HTTP $expected but request succeeded"
+}
+$member = New-IncidentFlowLogin 'member1@incidentflow.example'
+$payload = @{ title='Checkout failure'; description='Customers cannot complete checkout.'; severity='SEV1'; affectedService='PAYMENTS' } | ConvertTo-Json
+$created = (Invoke-RestMethod @member $base -Method Post -ContentType 'application/json' -Body $payload).data
+$url = "$base/$($created.id)"
+$current = (Invoke-RestMethod @member $url).data
+$current
+Invoke-RestMethod @member "$($base)?page=1&limit=20"
+$edit = @{ expectedRevision=$current.revision; severity='SEV2'; affectedService='API' } | ConvertTo-Json
+$updated = (Invoke-RestMethod @member $url -Method Patch -ContentType 'application/json' -Body $edit).data
+Assert-IncidentFlowStatus 409 { Invoke-RestMethod @member $url -Method Patch -ContentType 'application/json' -Body $edit }
+$deleteUrl = "$($url)?expectedRevision=$($updated.revision)"
+Assert-IncidentFlowStatus 403 { Invoke-RestMethod @member $deleteUrl -Method Delete }
+$admin = New-IncidentFlowLogin 'admin@incidentflow.example'
+Invoke-RestMethod @admin $deleteUrl -Method Delete
+Assert-IncidentFlowStatus 404 { Invoke-RestMethod @admin $url }
+$created.id
+Invoke-RestMethod @member "$api/auth/logout" -Method Post
+Invoke-RestMethod @admin "$api/auth/logout" -Method Post
+Remove-Variable member,admin
+```
+
+In an authorized development mongosh session confirm the database name
+before substituting the printed incident ID. These are read-only checks.
+
+```javascript
+db.getName()
+const id = ObjectId("<printed incident id>")
+db.incidents.findOne({_id:id},{revision:1,deletedAt:1,deletedBy:1})
+db.activities.find({incidentId:id},{action:1,incidentRevision:1,actorId:1,changes:1}).sort({incidentRevision:1})
+```
+
+Expect a retained incident at revision 3 with an administrator ID and deletion
+timestamp. Expect exactly CREATED, UPDATED and DELETED events (each prefixed
+INCIDENT_) at revisions 1, 2 and 3. The member owns the first two, the admin
+the last. The update has two changes. The rejected writes add none.
+
+Automated checks use npm.cmd run typecheck, npm.cmd run lint, npm.cmd test,
+npm.cmd run build, npm.cmd audit, npm.cmd audit --omit=dev and git diff --check.
+The incident suite uses only a disposable replica set. A temporary collection
+validator rejects activity inserts for each mutation. Two cookie agents also
+race a single revision. Existing public health and SPA tests remain in place.
+
 ## Phase 2 verification complete
 
 The developer independently verified the final Phase 2 implementation,

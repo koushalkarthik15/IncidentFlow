@@ -1,5 +1,103 @@
 # IncidentFlow architecture
 
+## Incident API
+
+Use a transaction-capable MongoDB replica set or Atlas cluster. Every route
+below uses the existing session and current active account. Writes require
+the matching Origin and renewed X-CSRF-Token. Base path is /api/v1/incidents.
+
+| Method and suffix | MEMBER | ADMIN | Result |
+| --- | --- | --- | --- |
+| POST / | Yes | Yes | 201 with data |
+| GET /?page=1&limit=20 | Yes | Yes | 200 with data and pagination |
+| GET /:id | Yes | Yes | 200 with data |
+| PATCH /:id | Yes | Yes | 200 with data |
+| DELETE /:id?expectedRevision=2 | No | Yes | 204 empty |
+
+Example creation body and illustrative response
+
+```json
+{"title":"Payment API failing","description":"Customers cannot complete checkout.","severity":"SEV1","affectedService":"PAYMENTS","assigneeId":null}
+```
+
+```json
+{
+  "data": {
+    "id":"660000000000000000000010",
+    "title":"Payment API failing",
+    "description":"Customers cannot complete checkout.",
+    "severity":"SEV1",
+    "affectedService":"PAYMENTS",
+    "status":"OPEN",
+    "reporter":{"id":"660000000000000000000001","name":"Daniel Kim","role":"MEMBER","isActive":true},
+    "assignee":null,
+    "resolutionNote":null,
+    "resolvedAt":null,
+    "revision":1,
+    "createdAt":"2026-01-01T00:00:00.000Z",
+    "updatedAt":"2026-01-01T00:00:00.000Z"
+  }
+}
+```
+
+A PATCH body such as `{"expectedRevision":1,"severity":"SEV2","affectedService":"API"}`
+returns the same shape at revision 2 with a new updatedAt. Positive numeric
+revisions are mandatory. Reject unknown properties, protected fields,
+operators, arrays and nested queries. Trim titles (5–150 characters) and
+descriptions (10–5000). The initial service set is PAYMENTS and API, and
+severities are SEV1 through SEV4. Only those four content fields are editable.
+The immutable reporter comes from the authenticated user. Creation alone
+accepts an optional active assignee ID or null. IDs use 24 hex digits.
+Only OPEN and INVESTIGATING incidents can be edited. RESOLVED is reserved
+for lifecycle workflows. Resolution and deletion fields start null.
+
+An empty list returns
+`{"data":[],"pagination":{"page":1,"limit":20,"total":0,"totalPages":0,"hasNext":false,"hasPrevious":false}}`.
+Page starts at 1. Limit defaults to 20 and accepts 1–50. The count and page
+share the deletedAt=null predicate. Separate reads may observe concurrent
+changes. Offset pagination can shift between requests. One projected user
+lookup per nonempty page includes deactivated historical references without
+email, hashes or session data.
+
+### Persistence and failure behavior
+
+- MongoDB's default _id index handles detail and conditional mutations.
+  The compound index (deletedAt ascending, createdAt descending, _id descending)
+  supports the visible list and breaks timestamp ties. Defer filter indexes
+  until queries use them.
+- Initialize both collections and verify the unique (incidentId, incidentRevision)
+  index before serving writes. Incident.revision replaces __v. Each write
+  uses one session and sequential operations. A conditional update matches
+  ID, visible state and expected revision, plus the observed status for edits.
+  One atomic increment covers the whole change. A retry rereads the row and
+  compares again before recording the previous values. No response is sent
+  from inside the callback.
+- Activity stores incidentId, actorId, action, incidentRevision, createdAt,
+  nullable note and ordered changes. Each change has an allowed field and
+  previousValue/newValue strings or null, limited to 5000 characters. Creation
+  records content, OPEN and any assignee. Edits record changed content only.
+  Deletion records deletedAt and deletedBy and retains both collections.
+  The unique index enforces at most one event. Committing both writes together
+  ensures every successful revision has one. The API exposes no history mutation.
+- Never put secrets in incident text. Earlier text remains in history after
+  edits or soft deletion. Public DTOs omit deletion metadata and internal fields.
+
+### Incident errors
+
+Example response `{"error":{"code":"REVISION_CONFLICT","message":"This incident was updated by another user.","currentRevision":2},"requestId":"example"}`.
+Read the latest incident and reconcile changes before retrying. Existing auth
+routes retain their string error format.
+
+| HTTP | Code |
+| --- | --- |
+| 400 | INVALID_ID or VALIDATION_ERROR for malformed JSON |
+| 401 | UNAUTHENTICATED |
+| 403 | FORBIDDEN for role, CSRF or origin |
+| 404 | INCIDENT_NOT_FOUND including deleted records |
+| 409 | REVISION_CONFLICT or INCIDENT_RESOLVED |
+| 422 | VALIDATION_ERROR, EMPTY_PATCH, NO_CHANGES or INVALID_ASSIGNEE |
+| 500 | INTERNAL_ERROR without database details |
+
 The root npm workspace builds shared, server and client in that order.
 Shared emits ESM and declarations. Development prebuilds shared and watches
 it alongside Vite and the Express process.

@@ -1,8 +1,11 @@
 # IncidentFlow
 
-IncidentFlow provides a React health page and an Express API with MongoDB
-sessions, role checks and development account provisioning. Authentication
-screens and incident workflows are outside Phase 2.
+IncidentFlow provides a React health page and an authenticated Express API
+for incident CRUD. MongoDB stores each revision and its history atomically.
+Incident screens and workflow transitions are deferred.
+
+Start with the [phase index](docs/phases/README.md), [development log](docs/DEVELOPMENT_LOG.md)
+or [incident API and examples](docs/ARCHITECTURE.md#incident-api).
 
 ## Local setup
 
