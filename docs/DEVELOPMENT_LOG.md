@@ -10,6 +10,7 @@ The dates below refer to Git commits. The phase records distinguish implementati
 - [04 · Lifecycle](phases/phase-04-incident-lifecycle.md) — Assignment, status transitions, activity timeline and development fixtures. Complete. CodeZero recorded 75 passing tests. The developer confirmed independent verification of the phase.
 - [05 · Frontend](phases/phase-05-frontend.md) — Recorded the [13 independent Phase 4 results](TESTING.md#phase-4-manual-lifecycle-verification). Frontend work in progress.
 - [05.1 · UI refinements](phases/phase-05-1-ui-refinements.md) — The developer approved the visual direction. Improved pagination, row density, timestamps, identifiers and action priority. Automated checks passed. Browser verification pending.
+- [06 · Overview and search](phases/phase-06-dashboard-search.md) — Added authenticated metrics, a 30-day creation chart and indexed search with URL filters. All 109 tests passed. The developer confirmed both audits. Independent browser verification remains pending.
 
 ## Maintenance convention
 

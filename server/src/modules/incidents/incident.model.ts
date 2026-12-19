@@ -18,6 +18,7 @@ const schema = new Schema({
 }, { timestamps: true, versionKey: false, strict: 'throw' });
 
 schema.index({ deletedAt: 1, createdAt: -1, _id: -1 });
+schema.index({ title: 'text', description: 'text' }, { default_language: 'english' });
 
 export function incidents(db: Connection) {
   return db.model('Incident', schema);

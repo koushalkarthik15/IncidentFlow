@@ -3,8 +3,19 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { z } from 'zod';
 import { userSummarySchema } from '@incidentflow/shared/auth';
-import { incidentDto, type CreateIncident, type EditIncident, type AssignmentInput, type StatusInput } from '@incidentflow/shared/incidents';
+import { incidentPage, type ListQuery, incidentDto, type CreateIncident, type EditIncident, type AssignmentInput, type StatusInput } from '@incidentflow/shared/incidents';
 import { request } from './client.js';
+
+import { activityKey, summaryKey } from './dashboard.js';
+
+export function useIncidents(input: ListQuery) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(input)) {
+    if (value !== undefined) params.set(key, String(value));
+  }
+  return useQuery({ queryKey: ['incidents', input],
+    queryFn: async ({ signal }) => incidentPage.parse(await request('/incidents?' + params, { signal })) });
+}
 
 const result = z.object({ data: incidentDto });
 export function useUsers() {
@@ -42,6 +53,12 @@ export function useWrite(id = '', done?: () => void) {
         cache.removeQueries({ queryKey: ['history', id] });
       }
       void cache.invalidateQueries({ queryKey: ['incidents'] });
+      if (action.kind === 'create' || action.kind === 'delete') {
+        void cache.invalidateQueries({ queryKey: activityKey });
+      }
+      if (action.kind !== 'assignee' && (action.kind !== 'edit' || action.body.severity !== undefined)) {
+        void cache.invalidateQueries({ queryKey: summaryKey });
+      }
       done?.();
       if (['create','edit','delete'].includes(action.kind)) {
         navigate(data ? '/incidents/' + data.id : listLocation(state), { replace: true, state });

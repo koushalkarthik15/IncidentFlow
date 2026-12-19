@@ -68,8 +68,15 @@ export async function incidentService(db: Connection) {
     });
   }
 
-  async function list({ page, limit }: ListQuery): Promise<IncidentPage> {
-    const filter = { deletedAt: null };
+  async function list({ page, limit, search, status: state, severity }: ListQuery): Promise<IncidentPage> {
+    // Treat quotes and negation as separators, not MongoDB search syntax.
+    const words = search?.replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
+    const filter = {
+      deletedAt: null,
+      ...(state && { status: state }),
+      ...(severity && { severity }),
+      ...(search && { $text: { $search: words ?? '' } }),
+    };
     const total = await Incident.countDocuments(filter);
     const totalPages = Math.ceil(total / limit);
     const rows = page > totalPages ? [] : await Incident.find(filter)

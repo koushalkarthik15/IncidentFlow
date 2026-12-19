@@ -23,9 +23,15 @@ export const editIncident = z.strictObject(editable).partial().extend({ expected
   .refine(input => editableFields.some(field => input[field] !== undefined), 'EMPTY_PATCH');
 const positiveDigits = z.string().regex(/^[1-9]\d*$/).transform(Number).pipe(expectedRevision);
 export const deleteQuery = z.strictObject({ expectedRevision: positiveDigits });
-export const listQuery = z.strictObject({
+export const paginationQuery = z.strictObject({
   page: positiveDigits.default(1),
   limit: positiveDigits.pipe(z.number().max(50)).default(20),
+});
+export const searchText = z.string().trim().min(1).max(100);
+export const listQuery = paginationQuery.extend({
+  search: searchText.optional(),
+  status: status.optional(),
+  severity: severity.optional(),
 });
 const summary = userSummarySchema.extend({ id: objectId });
 export const incidentDto = z.strictObject({

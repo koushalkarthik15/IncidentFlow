@@ -1,5 +1,47 @@
 # Verification
 
+## Phase 6 browser verification
+
+Independent verification is pending. Use an isolated development workspace with synthetic accounts. Run `npm.cmd run dev` from the root and open the configured APP_ORIGIN. Use disposable incidents for mutations.
+
+1. Sign in as a member from the login page. Confirm Overview opens at `/dashboard`. Refresh. Compare the four metrics with the read-only aggregation below. Compare recent rows with the first five results of `/api/v1/incidents?page=1&limit=5`.
+2. Record baseline counts. Create an OPEN SEV1 incident with a distinct word in its title and a different word in its description. Return to Overview. Active and critical each increase by one. The new row appears first and today's UTC creation bar increases.
+3. Edit severity to SEV2. Critical falls by one. Start investigation and check that active stays unchanged. Resolve with a note. Active falls by one, resolved rises by one and the average includes the new interval. Reopen with a reason. Check that those changes reverse and the creation chart remains unchanged.
+4. Search separately for the title word and description word. Try Enter, paused typing, each dropdown separately and then all three together. Check the URL and list request. Use enough matching fixtures for multiple pages. Change page, then size. Filters persist and a size change resets to page one. Refresh and use Back and Forward. Clear filters and confirm size is retained. A unique unmatched word should offer a clear action.
+5. Sign out and sign in as an administrator. Delete the disposable incident. Confirm removal from metrics, chart, recent rows and search. Expect changes relative to the previous baseline only if no other writes or window shifts occurred.
+6. Review at 1440, 1280, 1024, 768, 390 and 320 CSS pixels. Check active navigation, keyboard focus, slider arrow keys and daily UTC readout, long counts, toolbar and pagination wrapping, contrast, overflow and console errors. Block one dashboard request at a time in browser developer tools, unblock and retry. Other sections should remain usable.
+
+### Read-only Atlas reconciliation
+
+In the development incidents collection, open Aggregations in text mode. Replace the two example ISO dates with the same response's windowStart and windowEnd. Compare the four fields with the network response. An empty pipeline result means zero counts and a null average.
+
+```json
+[
+  { "$match": { "deletedAt": null } },
+  { "$set": {
+    "active": { "$in": ["$status", ["OPEN", "INVESTIGATING"]] },
+    "recent": { "$and": [
+      { "$eq": ["$status", "RESOLVED"] },
+      { "$gte": ["$resolvedAt", { "$toDate": "2026-11-19T12:00:00.000Z" }] },
+      { "$lte": ["$resolvedAt", { "$toDate": "2026-12-19T12:00:00.000Z" }] }
+    ] }
+  } },
+  { "$group": {
+    "_id": null,
+    "activeIncidents": { "$sum": { "$cond": ["$active", 1, 0] } },
+    "criticalActiveIncidents": { "$sum": { "$cond": [{ "$and": ["$active", { "$eq": ["$severity", "SEV1"] }] }, 1, 0] } },
+    "resolvedIncidents": { "$sum": { "$cond": ["$recent", 1, 0] } },
+    "averageResolutionMinutes": { "$avg": { "$cond": ["$recent", { "$divide": [{ "$subtract": ["$resolvedAt", "$createdAt"] }, 60000] }, null] } }
+  } }
+]
+```
+
+For recent incidents, use this separate pipeline.
+
+```json
+[{"$match":{"deletedAt":null}},{"$sort":{"createdAt":-1,"_id":-1}},{"$limit":5},{"$project":{"title":1,"createdAt":1}}]
+```
+
 ## Phase 5.1 browser checks
 
 Independent verification pending. CodeZero passed typecheck, lint, root tests (18 client tests) and build. See [Phase 5.1](phases/phase-05-1-ui-refinements.md) for test boundaries.

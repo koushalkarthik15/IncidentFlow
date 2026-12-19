@@ -1,3 +1,4 @@
+import { Dashboard } from './pages/Dashboard.js';
 import { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
@@ -50,8 +51,8 @@ function SignIn({ expired }: { expired: boolean }) {
 function Header({ user, end }: { user: AuthenticatedUser; end: () => void }) {
   const signout = useMutation({ mutationFn: logout, retry: false, onSuccess: end });
   return <header><div className="wrap bar">
-    <Link to="/incidents"><Brand /></Link>
-    <nav><NavLink to="/incidents">Incidents</NavLink></nav>
+    <Link to="/dashboard"><Brand /></Link>
+    <nav className="flex gap-5"><NavLink to="/dashboard">Overview</NavLink><NavLink to="/incidents">Incidents</NavLink></nav>
     <details onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}
       onKeyDown={e => { if (e.key === 'Escape') {
         e.currentTarget.open = false;
@@ -96,10 +97,13 @@ export function App() {
     : <Navigate replace to="/login" state={{ from: location.pathname + location.search }} />;
   if (location.pathname === '/login' || location.pathname === '/') {
     const from: unknown = location.state?.from;
-    return <Navigate replace to={typeof from === 'string' && /^\/incidents(?:[/?]|$)/.test(from) ? from : '/incidents'} />;
+    const safe = typeof from === 'string' &&
+      /^\/(?:dashboard|incidents(?:\/(?:new|[a-f\d]{24}(?:\/edit)?))?)\/?(?:\?[^#]*)?$/i.test(from);
+    return <Navigate replace to={safe ? from : '/dashboard'} />;
   }
   return <><Header user={me.data} end={() => end(false)} /><main className="wrap" key={me.data.id}>
     <Routes>
+      <Route path="/dashboard" element={<Dashboard />} />
       <Route path="/incidents" element={<List />} />
       <Route path="/incidents/new" element={<Editor />} />
       <Route path="/incidents/:id" element={<Details user={me.data} />} />

@@ -1,5 +1,13 @@
 # IncidentFlow architecture
 
+## Overview and discovery
+
+Authenticated users land on `/dashboard` unless returning to an allowed deep link. The UI uses three independent requests for summary, daily creations and the newest five incidents. Each can retry independently. The [Phase 6 record](phases/phase-06-dashboard-search.md) defines time windows and cache invalidation.
+
+The summary uses conditional sums and an average across non-deleted incidents. The daily chart groups creation dates in UTC and fills absent days with zeros. Both endpoints reuse active-account checks and the existing MongoDB connection.
+
+Incident list queries validate search, status, severity, page and limit separately from activity pagination. An explicit MongoDB filter applies equally to counts and records. A text index supports English word search and the existing compound index supports newest-first browsing. The client commits filters to the URL and requests one page at a time.
+
 ## Incident API
 
 Use a transaction-capable MongoDB replica set or Atlas cluster. Every route

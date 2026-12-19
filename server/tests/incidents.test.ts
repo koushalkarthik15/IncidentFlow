@@ -4,6 +4,8 @@ import mongoose from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { activityPage, incidentDto, incidentPage } from '@incidentflow/shared/incidents';
+import { dashboardActivity, dashboardResponse } from '@incidentflow/shared/dashboard';
+import { getActivity, getSummary } from '../src/modules/dashboard/dashboard.service.js';
 import { createApp } from '../src/app.js';
 import { accountRoutes } from '../src/modules/auth/auth.routes.js';
 import { users } from '../src/modules/users/user.model.js';
@@ -84,6 +86,110 @@ function error(response: request.Response, code: string) {
   expect(response.body.requestId).toBe(response.headers['x-request-id']);
 }
 
+it('protects daily activity and returns an empty calendar for both roles', async () => {
+  const path = '/api/v1/dashboard/activity';
+  await request(app).get(path).expect(401);
+  for (const actor of [member, admin]) {
+    const result = await actor.agent.get(path).expect(200);
+    const { data } = dashboardActivity.parse(result.body);
+    expect(data).toHaveLength(30);
+    expect(data.every(day => day.count === 0)).toBe(true);
+  }
+});
+
+it('counts incident creations across UTC midnight and excludes deleted, earlier and future records', async () => {
+  const now = new Date('2026-01-02T12:00:00.000Z');
+  const fixture = (createdAt: string, deletedAt: Date | null = null) =>
+    ({ ...body, reporter: member.id, createdAt: new Date(createdAt), deletedAt });
+  await Incident.insertMany([
+    fixture('2025-12-03T23:59:59.999Z'), fixture('2025-12-04T00:00:00Z'),
+    fixture('2025-12-31T23:59:59.999Z'), fixture('2026-01-01T00:00:00Z'),
+    fixture('2026-01-01T00:01:00Z'), fixture('2026-01-01T01:00:00Z', now),
+    fixture('2026-01-02T12:00:00Z'), fixture('2026-01-02T12:00:00.001Z'),
+  ], { timestamps: false });
+  const { data } = await getActivity(db, now);
+  expect(data).toHaveLength(30);
+  expect(data[0]).toEqual({ date: '2025-12-04', count: 1 });
+  expect(data.slice(1, 27).every(day => day.count === 0)).toBe(true);
+  expect(data.slice(-3)).toEqual([
+    { date: '2025-12-31', count: 1 }, { date: '2026-01-01', count: 2 }, { date: '2026-01-02', count: 1 },
+  ]);
+  expect(new Set(data.map(day => day.date)).size).toBe(30);
+  expect(data.map(day => day.date)).toEqual(data.map(day => day.date).sort());
+});
+
+const summaryPath = '/api/v1/dashboard/summary';
+const emptyMetrics = {
+  activeIncidents: 0, criticalActiveIncidents: 0, resolvedIncidents: 0, averageResolutionMinutes: null,
+};
+
+async function summary(actor: typeof member) {
+  const response = await actor.agent.get(summaryPath).expect('Cache-Control', 'no-store').expect(200);
+  return dashboardResponse.parse(response.body).data;
+}
+
+it('protects dashboard metrics from anonymous and deactivated accounts', async () => {
+  await request(app).get(summaryPath).expect(401);
+  const other = await login('member2');
+  await User.updateOne({ _id: other.id }, { isActive: false });
+  await other.agent.get(summaryPath).expect(401);
+});
+
+it('returns a strict empty dashboard to members and admins with one rolling UTC window', async () => {
+  for (const actor of [member, admin]) {
+    const result = await summary(actor);
+    expect(result).toMatchObject(emptyMetrics);
+    expect(result.generatedAt).toBe(result.windowEnd);
+    expect(Date.parse(result.windowEnd) - Date.parse(result.windowStart)).toBe(2592000000);
+  }
+});
+
+it('includes both UTC endpoints and excludes old, future, deleted and unresolved durations', async () => {
+  const now = new Date('2026-12-19T12:00:00.000Z');
+  const start = new Date('2026-11-19T12:00:00.000Z');
+  const old = new Date('2026-08-01T00:00:00.000Z');
+  const common = { ...body, reporter: member.id, createdAt: old };
+  const resolved = { ...common, status: 'RESOLVED' };
+  await Incident.insertMany([
+    { ...common, status: 'OPEN' },
+    { ...common, status: 'INVESTIGATING', severity: 'SEV2' },
+    { ...common, status: 'OPEN', deletedAt: now },
+    { ...resolved, resolvedAt: start, createdAt: new Date('2026-11-19T11:30:00Z') },
+    { ...resolved, resolvedAt: now, createdAt: new Date('2026-12-19T10:59:00Z') },
+    { ...resolved, resolvedAt: new Date('2026-11-19T11:59:59.999Z') },
+    { ...resolved, resolvedAt: new Date('2026-12-19T12:00:00.001Z') },
+    { ...resolved, resolvedAt: now, deletedAt: now },
+    { ...resolved, resolvedAt: null },
+  ], { timestamps: false });
+  expect(await getSummary(db, now)).toEqual({
+    activeIncidents: 2, criticalActiveIncidents: 1,
+    resolvedIncidents: 2, averageResolutionMinutes: 45.5,
+    generatedAt: now.toISOString(), windowStart: start.toISOString(), windowEnd: now.toISOString(),
+  });
+});
+
+it('moves a critical incident through resolution, reopening, re-resolution and deletion', async () => {
+  const row = await create();
+  expect(await summary(admin)).toMatchObject({ ...emptyMetrics, activeIncidents: 1, criticalActiveIncidents: 1 });
+  await member.change(row.id, 'status', {
+    expectedRevision: 1, status: 'RESOLVED', note: 'Restored checkout',
+  }).expect(200);
+  expect(await summary(member)).toMatchObject({ resolvedIncidents: 1, activeIncidents: 0, criticalActiveIncidents: 0 });
+  await member.change(row.id, 'status', {
+    expectedRevision: 2, status: 'INVESTIGATING', note: 'Errors returned',
+  }).expect(200);
+  expect(await summary(member)).toMatchObject({ ...emptyMetrics, activeIncidents: 1, criticalActiveIncidents: 1 });
+  const updated = await member.change(row.id, 'status', {
+    expectedRevision: 3, status: 'RESOLVED', note: 'Replaced failed gateway',
+  }).expect(200);
+  const latest = incidentDto.parse(updated.body.data);
+  const result = await summary(admin);
+  expect(result.resolvedIncidents).toBe(1);
+  expect(result.averageResolutionMinutes).toBe((Date.parse(latest.resolvedAt!) - Date.parse(row.createdAt)) / 60000);
+  await admin.remove(row.id, 4).expect(204);
+  expect(await summary(member)).toMatchObject(emptyMetrics);
+});
+
 it('derives the reporter, defaults protected fields and records one creation', async () => {
   const row = await create();
   expect(row).toMatchObject({
@@ -144,9 +250,41 @@ it('paginates visible records with deterministic ties and bounded queries', asyn
   expect(next.pagination).toMatchObject({ hasPrevious: true, hasNext: false });
   expect((await member.agent.get(base + '?limit=50&page=2').expect(200)).body.data).toEqual([]);
   for (const query of ['limit=51', 'limit=0', 'page=0', 'page=-1', 'page=1.2', 'limit=',
-    'page=1&page=2', 'page[$gt]=1', 'limit[]=1', '$where=x', 'status=OPEN']) {
+    'page=1&page=2', 'page[$gt]=1', 'limit[]=1', '$where=x', 'status=UNKNOWN', 'severity=SEV5',
+    'status=OPEN&status=OPEN', 'severity[]=SEV1', 'search[$ne]=x', 'search=x&search=y',
+    'search=', 'search=%20', 'search=' + 'x'.repeat(101), 'extra=OPEN']) {
     error(await member.agent.get(base + '?' + query).expect(422), 'VALIDATION_ERROR');
   }
+});
+
+it('searches indexed words in both fields and combines filters without deleted records', async () => {
+  const add = async (title: string, description: string, severity: string) =>
+    incidentDto.parse((await member.create({ ...body, title, description, severity }).expect(201)).body.data);
+  const first = await add('Payment gateway', 'Requests delayed', 'SEV1');
+  const second = await add('Checkout failing', 'Payment failures', 'SEV2');
+  const third = await add('Payment retries', 'High latency', 'SEV1');
+  const removed = await add('Payment outage', 'Provider offline', 'SEV1');
+  await admin.remove(removed.id, 1).expect(204);
+  await member.change(second.id, 'status', { expectedRevision: 1, status: 'INVESTIGATING' }).expect(200);
+  const find = async (query: Record<string, string | number>) =>
+    incidentPage.parse((await member.agent.get(base).query(query).expect(200)).body);
+  const ids = async (query: Record<string, string>) => (await find(query)).data.map(row => row.id);
+  expect(await ids({ status: 'OPEN' })).toEqual([third.id, first.id]);
+  expect(await ids({ severity: 'SEV2' })).toEqual([second.id]);
+  expect(await ids({ search: '  -PAYMENT! ' })).toEqual([third.id, second.id, first.id]);
+  expect(await ids({ search: 'payment', status: 'INVESTIGATING' })).toEqual([second.id]);
+  expect(await ids({ search: 'payment', severity: 'SEV1' })).toEqual([third.id, first.id]);
+  expect(await ids({ search: 'paym' })).toEqual([]);
+  expect(await ids({ search: '!!!' })).toEqual([]);
+  const filters = { search: 'payment', status: 'OPEN', severity: 'SEV1', limit: 1 };
+  const page = await find(filters);
+  expect(page.pagination).toMatchObject({ total: 2, totalPages: 2, hasNext: true });
+  expect(page.data[0]?.id).toBe(third.id);
+  expect((await find({ ...filters, page: 2 })).data[0]?.id).toBe(first.id);
+  await member.agent.get(base + '/' + first.id + '/activities?status=OPEN').expect(422);
+  const plan = await Incident.find({ deletedAt: null, $text: { $search: 'payment' } })
+    .sort({ createdAt: -1, _id: -1 }).explain('queryPlanner');
+  expect(JSON.stringify(plan)).toContain('title_text_description_text');
 });
 
 it('distinguishes malformed and missing identifiers', async () => {

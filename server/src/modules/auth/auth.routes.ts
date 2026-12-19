@@ -10,6 +10,7 @@ import { expiration, invalidate, sessionAction, sessions } from '../../middlewar
 import { users } from '../users/user.model.js';
 import { createVerifier } from './password.js';
 import { incidentRoutes } from '../incidents/incident.routes.js';
+import { dashboardRoutes } from '../dashboard/dashboard.routes.js';
 
 export async function accountRoutes(connection: Connection, config: AppConfig) {
   const model = users(connection);
@@ -30,6 +31,7 @@ export async function accountRoutes(connection: Connection, config: AppConfig) {
   }));
   router.use(middleware, expiration, csrf(config.APP_ORIGIN));
   router.use('/incidents', await incidentRoutes(connection, authenticated));
+  router.use('/dashboard', dashboardRoutes(connection, authenticated));
   router.get('/auth/csrf', (req, res) => {
     req.session.startedAt ??= Date.now();
     req.session.csrfToken ??= newToken();

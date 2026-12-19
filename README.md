@@ -1,9 +1,9 @@
 # IncidentFlow
 
-IncidentFlow provides a React health page and an authenticated Express API
-for incident CRUD, assignment, investigation, resolution, reopening and
-paginated activity history. Each revision and its event commit together.
-The incident UI is deferred.
+IncidentFlow is an authenticated incident workspace for triage, assignment,
+investigation, resolution and reopening. Each revision and its event commit
+together. [Overview and search](docs/phases/phase-06-dashboard-search.md)
+cover live incident counts, resolution time, daily creations and filtered lists.
 
 Start with the [phase index](docs/phases/README.md), [development log](docs/DEVELOPMENT_LOG.md)
 or [incident API and examples](docs/ARCHITECTURE.md#incident-api).

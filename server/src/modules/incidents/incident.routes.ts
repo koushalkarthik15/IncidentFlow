@@ -2,7 +2,7 @@ import { Router, type RequestHandler } from 'express';
 import type { Connection } from 'mongoose';
 import { z } from 'zod';
 import {
-  createIncident, editIncident, objectId, deleteQuery, listQuery, assignmentInput, statusInput,
+  createIncident, editIncident, objectId, deleteQuery, listQuery, paginationQuery, assignmentInput, statusInput,
 } from '@incidentflow/shared/incidents';
 import { ApiError } from '../../middleware.js';
 import { requireRole } from '../../middleware/authentication.js';
@@ -40,7 +40,7 @@ export async function incidentRoutes(db: Connection, authenticated: RequestHandl
     res.json({ data: await service.detail(req.params.id) });
   });
   router.get('/:id/activities', async (req, res) => {
-    res.json(await service.timeline(req.params.id, parse(listQuery, req.query)));
+    res.json(await service.timeline(req.params.id, parse(paginationQuery, req.query)));
   });
   router.patch('/:id/assignee', async (req, res) => {
     if (Object.keys(req.query).length) throw invalid();
