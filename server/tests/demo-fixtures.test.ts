@@ -9,6 +9,7 @@ import { activities } from '../src/modules/activities/activity.model.js';
 import { incidentService } from '../src/modules/incidents/incident.service.js';
 import { incidentFixtures } from '../src/scripts/incident-fixtures.js';
 import { seedDevelopment } from '../src/scripts/seed-development.js';
+import { initializeReview } from '../src/scripts/review-workspace.js';
 import { demoAccountIds, provision } from '../src/modules/users/provision.js';
 
 const db = mongoose.createConnection();
@@ -37,6 +38,16 @@ beforeEach(async () => {
 afterAll(async () => {
   await db.close();
   await replica?.stop();
+});
+
+it('isolates reviewer data, preserves history and refuses a second initialization', async () => {
+  const review = db.useDb('incidentflow_review');
+  await expect(initializeReview(db, env.DEMO_PASSWORD)).rejects.toThrow('Wrong database');
+  await initializeReview(review, env.DEMO_PASSWORD);
+  expect(await users(review).countDocuments()).toBe(4);
+  expect(await incidents(review).countDocuments()).toBe(24);
+  expect(await activities(review).countDocuments()).toBe(71);
+  await expect(initializeReview(review, env.DEMO_PASSWORD)).rejects.toThrow('already populated');
 });
 
 it('creates a balanced dataset with replayable, time-ordered histories', async () => {

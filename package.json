@@ -13,7 +13,7 @@
     "build": "npm run build --workspaces",
     "typecheck": "npm run build:shared && npm run typecheck --workspaces",
     "lint": "eslint .",
-    "test": "npm run build:shared && npm test -w server && npm test -w client",
+    "test": "node --test scripts/edge.test.mjs && npm run build:shared && npm test -w server && npm test -w client",
     "dev": "npm run build:shared && concurrently -k \"npm run dev -w shared\" \"npm run dev -w server\" \"npm run dev -w client\"",
     "start": "npm start -w server",
     "verify:atlas": "npm run verify:atlas -w server",

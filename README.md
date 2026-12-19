@@ -1,47 +1,88 @@
 # IncidentFlow
 
-IncidentFlow is an authenticated incident workspace for triage, assignment,
-investigation, resolution and reopening. Each revision and its event commit
-together. [Overview and search](docs/phases/phase-06-dashboard-search.md)
-cover live incident counts, resolution time, daily creations and filtered lists.
+An incident tracker for a small engineering team. Report a service failure, assign an engineer and record the fix. If the failure returns, reopen the incident without losing the first resolution.
 
-Start with the [phase index](docs/phases/README.md), [development log](docs/DEVELOPMENT_LOG.md)
-or [incident API and examples](docs/ARCHITECTURE.md#incident-api).
+[Run locally](#run-locally) · [Deployment](docs/DEPLOYMENT.md) · [Architecture](docs/ARCHITECTURE.md) · [Testing](docs/TESTING.md) · [CodeZero usage](docs/AI_USAGE.md)
 
-## Local setup
+![Overview showing active incidents, resolution time, daily activity and recent reports](docs/screenshots/overview.png)
 
-Use Node 22.17.1 and npm 10.9.2. From the repository root on Windows run
-`npm.cmd install`. Use the keys in `.env.example` to configure a local
-`.env` without replacing existing settings. Set NODE_ENV=development,
-APP_ORIGIN=http://127.0.0.1:5173, TRUST_PROXY=false and MONGODB_URI for
-your development database. PORT defaults to 3000. Ensure MongoDB is reachable.
+## Try a two-minute incident review
 
-Generate a fresh 32-byte hexadecimal SESSION_SECRET locally in PowerShell.
-This sets the variable for child processes in this terminal without printing
-it or writing to disk. Keep the same secret across restarts to retain sessions.
+1. Open **Incidents**, search for `payment` and filter by severity. The URL preserves your filters and page.
+2. Open a report, assign it to yourself and start investigating. Resolve it with a note.
+3. Reopen it with a reason. The timeline keeps both notes, while the dashboard moves the incident back into the active count.
+4. Open an editable incident in two tabs. Save a change in one, then submit an older revision in the other. The server returns HTTP 409 to prevent a silent overwrite.
+
+| Search and triage | Resolution history |
+| --- | --- |
+| [![Filterable incident list](docs/screenshots/incidents.png)](docs/screenshots/incidents.png) | [![Incident detail with activity history](docs/screenshots/timeline.png)](docs/screenshots/timeline.png) |
+
+Screenshots show the compiled app with synthetic data.
+
+## How it works
+
+| Layer | Implementation |
+| --- | --- |
+| Client | React 19, Vite, React Router, TanStack Query and Tailwind CSS |
+| API | Node.js, Express 5, TypeScript and shared Zod schemas |
+| Persistence | MongoDB replica set, Mongoose and MongoDB-backed sessions |
+| Tests | Vitest, Supertest, React Testing Library and an isolated MongoDB replica set |
+
+Each successful edit writes the incident and its activity in one transaction. A conditional revision check prevents competing updates, and a unique index allows only one event per incident revision. Members can manage incidents. Only administrators can soft-delete them.
+
+The dashboard counts active incidents and active SEV1 incidents across all dates. Resolution metrics cover currently resolved incidents whose latest resolution falls within the last 30 days. Time to resolution starts at original creation, including any earlier resolved intervals.
+
+## Run locally
+
+Use Node.js 22.17.1 or a compatible patched Node 22 release, npm 10 and a transaction-capable MongoDB deployment. A standalone MongoDB server cannot run the incident transactions.
 
 ```powershell
-if (-not $env:SESSION_SECRET) {
-  $env:SESSION_SECRET = node -p "require('node:crypto').randomBytes(32).toString('hex')"
-}
+git clone https://github.com/koushalkarthik15/IncidentFlow.git
+cd IncidentFlow
+npm.cmd ci
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-### Optional development seed
+In `.env` set `MONGODB_URI` to a replica set or Atlas URI selecting `incidentflow_dev`. Keep `NODE_ENV=development` and `APP_ORIGIN=http://127.0.0.1:5173`. For Atlas, allow your current IP and use a database-scoped account.
 
-`npm.cmd run seed` can write four demo accounts, 24 incidents and their
-histories to a development replica set. Review the [target safeguards,
-opt-ins and verification steps](docs/TESTING.md#phase-4-development-seed)
-before running it. No seed runs at startup.
+Generate a session secret in the same PowerShell terminal and supply a private demo password of 15–128 characters. This example uses a local replica set. For Atlas, also set `ALLOW_ATLAS_SEED=true` and `ATLAS_SEED_ALLOWED_HOST` to your exact cluster hostname as described in the [seed guide](docs/TESTING.md#phase-4-development-seed).
 
-### Run the application
+```powershell
+$env:SESSION_SECRET = node -p "require('node:crypto').randomBytes(32).toString('hex')"
+$env:DEMO_PASSWORD = [Net.NetworkCredential]::new('', (Read-Host 'Local demo password' -AsSecureString)).Password
+$env:ALLOW_DEMO_SEED = 'true'
+try {
+  npm.cmd run seed
+  if ($LASTEXITCODE -ne 0) { throw 'Check database and seed settings' }
+} finally {
+  $env:ALLOW_DEMO_SEED = 'false'
+  $env:ALLOW_ATLAS_SEED = 'false'
+  Remove-Item Env:DEMO_PASSWORD -ErrorAction SilentlyContinue
+}
+npm.cmd run dev
+```
 
-Run `npm.cmd run dev` and visit http://127.0.0.1:5173. Vite proxies /api to
-Express. For a local built preview, stop development, set APP_ORIGIN to
-http://127.0.0.1:3000, run `npm.cmd run build` then `npm.cmd start`.
-For production use NODE_ENV=production, an HTTPS APP_ORIGIN and a stable
-secret from your deployment secret store. Terminate TLS at a trusted local
-proxy, set TRUST_PROXY=loopback only there and block direct external access
-to Express. The proxy must replace client-supplied forwarding headers.
+Open [IncidentFlow locally](http://127.0.0.1:5173). Sign in as `member1@incidentflow.example` or `admin@incidentflow.example` with the original demo password. A fresh seed inserts four users, 24 incidents and 71 activities. Reruns preserve changes and passwords. Keep these shared credentials local. Hosted review uses a [separate workspace](docs/DEPLOYMENT.md).
 
-See [architecture](docs/ARCHITECTURE.md), [verification results and commands](docs/TESTING.md)
-and [AI usage](docs/AI_USAGE.md).
+## Verify
+
+Run from the repository root. Tests use an isolated replica set and may download a MongoDB binary on the first run.
+
+```powershell
+npm.cmd run typecheck
+npm.cmd run lint
+npm.cmd test
+npm.cmd run build
+npm.cmd audit
+npm.cmd audit --omit=dev
+```
+
+With the development server running, run `npm.cmd run smoke` in a second terminal. See the [release checks](docs/phases/RELEASE.md) and [phase records](docs/phases/README.md) for evidence and outstanding checks.
+
+## Scope and limitations
+
+One workspace serves one team. Accounts are provisioned in advance. Search uses MongoDB English text indexes, so partial words and typos may not match. Login throttling is in memory on one API instance. A free Render service can take time to wake up after inactivity.
+
+## AI-assisted development
+
+I used the CodeZero VS Code extension with Codex CLI for dependency remediation, authentication, incident persistence and lifecycle testing. The [four development examples](docs/AI_USAGE.md) distinguish the extension's contributions, my verification and later direct Codex work.

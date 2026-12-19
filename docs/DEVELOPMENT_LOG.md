@@ -1,5 +1,7 @@
 # Development log
 
+Latest work after Phase 6 covers [regression checks, deployment and documentation](phases/RELEASE.md). The following entries reflect the status at each earlier milestone.
+
 The dates below refer to Git commits. The phase records distinguish implementation evidence from later verification.
 
 - [00 · Planning](phases/phase-00-planning.md) — Scope the assessment and choose a modular MERN application. Repository initialized in 445807b on 2026-12-19.

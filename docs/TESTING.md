@@ -1,5 +1,7 @@
 # Verification
 
+Start with the [latest release checks](phases/RELEASE.md). The older phase records below describe earlier configurations. For a hosted review use the [deployment guide](DEPLOYMENT.md).
+
 ## Phase 6 browser verification
 
 Independent verification is pending. Use an isolated development workspace with synthetic accounts. Run `npm.cmd run dev` from the root and open the configured APP_ORIGIN. Use disposable incidents for mutations.

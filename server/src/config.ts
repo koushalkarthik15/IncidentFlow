@@ -16,9 +16,11 @@ export function readConfig() {
     SESSION_SECRET: secret,
     APP_ORIGIN: origin,
     TRUST_PROXY: z.enum(['false', 'loopback']).default('false'),
+    EDGE_SECRET: secret.optional(),
   }).safeParse(process.env);
   if (!auth.success || (auth.data.NODE_ENV === 'production' &&
-    !auth.data.APP_ORIGIN.startsWith('https://'))) {
+    (!auth.data.APP_ORIGIN.startsWith('https://') || !auth.data.EDGE_SECRET ||
+      auth.data.EDGE_SECRET === auth.data.SESSION_SECRET))) {
     throw new Error('Invalid authentication configuration');
   }
   return { ...result.data, ...auth.data };

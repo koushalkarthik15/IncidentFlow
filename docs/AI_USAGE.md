@@ -1,7 +1,23 @@
-# CodeZero assistance
+# AI-assisted development
 
-- [Dashboard and search](phases/phase-06-dashboard-search.md) — CodeZero implemented and tested UTC aggregation boundaries, checked MongoDB's text index selection and tested cancellation of delayed searches. ESLint identified an unused chart variable. CodeZero removed it and reran the checks.
-- [Dependency remediation](phases/phase-01-1-security-remediation.md) — The developer installed upgrades. CodeZero compared dependency trees, corrected transaction cleanup that could mask an error and tested the Vite config runner after a Windows access failure.
-- [Sessions and provisioning](phases/phase-02-authentication.md) — CodeZero tested the store's rolling expiry behavior. The developer identified the Atlas mismatch and verified real provisioning after CodeZero added an explicit SRV host check.
-- [Incident integrity](phases/phase-03-incident-crud.md) — CodeZero implemented conditional writes and one event per revision. It tested rollback by forcing MongoDB to reject events and tested concurrency by racing two authenticated edits. The developer independently verified Phase 3.
-- [Lifecycle and fixtures](phases/phase-04-incident-lifecycle.md) — CodeZero reused transition rules for historical events and wrote tests that replay changes and simulate an interrupted insert. Security review identified an inactive-assignee edge case. The developer completed independent Phase 4 verification.
+I used the **CodeZero VS Code extension with Codex CLI** to work through the application in phases. I reviewed the proposed design and checked the running application separately. The linked phase records contain the implementation prompts and test notes.
+
+## 1. [Dependency remediation](phases/phase-01-1-security-remediation.md)
+
+CodeZero compared dependency trees and identified migration work around Mongoose, Zod and the test runner. I installed the upgrades and checked the application after the changes. CodeZero corrected transaction cleanup and the Vite config runner. The release audit was repeated with direct Codex assistance.
+
+## 2. [Authentication and provisioning](phases/phase-02-authentication.md)
+
+CodeZero added MongoDB-backed sessions, CSRF rotation and account provisioning. I found the original local-only seed guard rejected my Atlas development database. After the explicit hostname check was added, I ran provisioning twice and verified login and logout. The second seed preserved the existing accounts.
+
+## 3. [Concurrent edits and history](phases/phase-03-incident-crud.md)
+
+CodeZero implemented revision-checked updates and transactional activity writes. Its automated tests raced two edits and forced activity insertion failures. I completed the manual incident workflow, including the stale revision check. A stale update returns HTTP 409 and leaves the newer revision intact.
+
+## 4. [Resolution and reopening](phases/phase-04-incident-lifecycle.md)
+
+CodeZero implemented the transition rules and generated a PowerShell verification workflow. I ran it against my development instance. I checked revisions 1 through 9, both resolution notes and the reopening reason. Three rejected operations returned 409. Activity retrieval returned 404 after administrator deletion.
+
+## Later work
+
+After CodeZero's free allowance ended, I used Codex directly for release testing, the hosting configuration, isolated review data, screenshots and documentation. These checks are recorded separately in the [release notes](phases/RELEASE.md). Live deployment and verification on the hosted domains remain manual steps.

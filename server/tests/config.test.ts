@@ -18,6 +18,9 @@ it('requires an explicit environment and HTTPS in production', () => {
   vi.stubEnv('NODE_ENV', 'production');
   expect(readConfig).toThrow('Invalid authentication configuration');
   vi.stubEnv('APP_ORIGIN', 'https://app.example');
+  vi.stubEnv('EDGE_SECRET', undefined);
+  expect(readConfig).toThrow('Invalid authentication configuration');
+  vi.stubEnv('EDGE_SECRET', randomBytes(32).toString('hex'));
   expect(readConfig().NODE_ENV).toBe('production');
   vi.stubEnv('TRUST_PROXY', 'true');
   expect(readConfig).toThrow('Invalid authentication configuration');

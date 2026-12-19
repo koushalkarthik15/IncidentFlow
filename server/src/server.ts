@@ -14,7 +14,8 @@ async function start() {
   const accounts = await accountRoutes(db.connection, config);
   const host = config.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1';
   const proxy = config.TRUST_PROXY === 'loopback' ? 'loopback' : false;
-  const server = createApp(connected, root, accounts, proxy).listen(PORT, host, () => {
+  const edgeSecret = config.NODE_ENV === 'production' ? config.EDGE_SECRET : undefined;
+  const server = createApp(connected, root, accounts, proxy, edgeSecret).listen(PORT, host, () => {
     console.info('IncidentFlow listening on port', PORT);
   });
   let closing = false;

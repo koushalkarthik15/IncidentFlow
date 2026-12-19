@@ -4,7 +4,7 @@ import { passwordSchema } from '@incidentflow/shared/auth';
 import { users } from './user.model.js';
 import { hashPassword } from '../auth/password.js';
 
-const demo = [
+export const demo = [
   ['admin', 'Maya Rao'],
   ['member1', 'Daniel Kim'],
   ['member2', 'Leila Hassan'],

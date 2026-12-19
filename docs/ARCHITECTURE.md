@@ -1,5 +1,7 @@
 # IncidentFlow architecture
 
+For hosted traffic, Cloudflare Pages serves the client and forwards only API requests through a Pages Function. Render requires an independent edge secret before accepting the forwarded IP and HTTPS scheme. The health check is public. See [deployment](DEPLOYMENT.md) for the current production settings.
+
 ## Overview and discovery
 
 Authenticated users land on `/dashboard` unless returning to an allowed deep link. The UI uses three independent requests for summary, daily creations and the newest five incidents. Each can retry independently. The [Phase 6 record](phases/phase-06-dashboard-search.md) defines time windows and cache invalidation.
