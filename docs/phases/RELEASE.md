@@ -1,6 +1,6 @@
 # Release checks after Phase 6
 
-Direct Codex work covered regression tests, a focused security review, deployment preparation and submission documentation. Hosted verification remains with the developer.
+Direct Codex work covered regression tests, a focused security review, deployment preparation and submission documentation. The developer deployed the app and confirmed that the reviewer account could sign in and see the populated dashboard.
 
 ## Local evidence
 
@@ -21,6 +21,6 @@ Browser checks used a temporary replica set and synthetic fixtures. The Pages tr
 - The local seed shares a password across roles. The isolated review database instead has one accessible member and independent discarded passwords for the remaining accounts. Initialization refuses populated workspaces.
 - The original minified client bundle was 732 kB. Separating React and Zod reduced the largest individual chunk to 435 kB for independent caching. This does not establish a reduction in total transfer size. Rollup still reports harmless Zod annotation warnings.
 
-## Remaining checks
+## Hosted verification
 
-Follow the [deployment guide](../DEPLOYMENT.md). Test a real Pages login, a protected deep link after refresh and logout on the final hostname. Check the Render health endpoint and Atlas access list. Share review credentials privately. Keep the [development log](../DEVELOPMENT_LOG.md) separate from hosted verification.
+The [live application](https://incidentflow-67f.pages.dev) returned HTTP 200 for login, database health and CSRF initialization. The session cookie had Secure and HttpOnly attributes. An unauthenticated session lookup returned the expected HTTP 401. The hosted checks did not exercise destructive operations. See the [deployment guide](../DEPLOYMENT.md) for configuration.

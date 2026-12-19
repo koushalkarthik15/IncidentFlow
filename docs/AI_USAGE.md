@@ -20,4 +20,4 @@ CodeZero implemented the transition rules and generated a PowerShell verificatio
 
 ## Later work
 
-After CodeZero's free allowance ended, I used Codex directly for release testing, the hosting configuration, isolated review data, screenshots and documentation. These checks are recorded separately in the [release notes](phases/RELEASE.md). Live deployment and verification on the hosted domains remain manual steps.
+After CodeZero's free allowance ended, I used Codex directly for release testing, hosting configuration, isolated review data, screenshots and documentation. I deployed the application on Cloudflare Pages and Render and signed in with the reviewer account to verify that the populated dashboard loaded. See the [release notes](phases/RELEASE.md).

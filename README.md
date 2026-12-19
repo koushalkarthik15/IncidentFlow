@@ -1,5 +1,7 @@
 # IncidentFlow
 
+**[Open the live demo](https://incidentflow-67f.pages.dev)** · Reviewer credentials are shared privately. The first request may take a moment while the free API service wakes up.
+
 An incident tracker for a small engineering team. Report a service failure, assign an engineer and record the fix. If the failure returns, reopen the incident without losing the first resolution.
 
 [Run locally](#run-locally) · [Deployment](docs/DEPLOYMENT.md) · [Architecture](docs/ARCHITECTURE.md) · [Testing](docs/TESTING.md) · [CodeZero usage](docs/AI_USAGE.md)
