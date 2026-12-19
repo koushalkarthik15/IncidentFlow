@@ -26,13 +26,13 @@ export function Details({ user, edit }: { user: AuthenticatedUser; edit?: boolea
     window.dispatchEvent(new CustomEvent('notice', { detail }));
   }
   return <>
-    <Crumbs title={item.id} />
+    <Crumbs title="Incident" id={item.id} />
     <div className="detail">
       <section className="stack">
         <div className="flex items-center gap-4"><SeverityBadge value={item.severity} /><StatusIndicator value={item.status} /></div>
         <h1>{item.title}</h1>
         <p className="whitespace-pre-wrap text-ink">{item.description}</p>
-        {item.resolvedAt && <section className="resolution"><h2>Resolved · {new Date(item.resolvedAt).toLocaleString()}</h2>
+        {item.resolvedAt && <section className="resolution"><h2>Resolved · <Timestamp value={item.resolvedAt} withTime /></h2>
           <p className="whitespace-pre-wrap">{item.resolutionNote}</p></section>}
       </section>
       <aside><div className="row"><h2>Details</h2><button onClick={() => void copy()}><Copy />Copy ID</button></div>

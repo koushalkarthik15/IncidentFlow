@@ -1,5 +1,7 @@
+import { timestamp } from '../lib/format.js';
+import { listLocation } from '../lib/listLocation.js';
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { ChevronRight } from 'lucide-react';
 import type { Severity, IncidentStatus } from '@incidentflow/shared/incidents';
 import { ApiError, explain } from '../api/client.js';
@@ -14,14 +16,19 @@ export function SeverityBadge({ value }: { value: Severity }) {
 export function StatusIndicator({ value }: { value: IncidentStatus }) {
   return <span className={'state ' + value}>{label(value)}</span>;
 }
-export function Timestamp({ value }: { value: string }) {
-  const date = new Date(value);
-  const minutes = Math.max(0, Math.floor((Date.now() - date.getTime()) / 60000));
-  return <time title={date.toLocaleString()} dateTime={value}>{minutes < 1 ? 'Just now' : minutes < 60
-    ? minutes + 'm ago' : minutes < 1440 ? Math.floor(minutes/60) + 'h ago' : date.toLocaleDateString()}</time>;
+export function Timestamp({ value, withTime = false }: { value: string; withTime?: boolean }) {
+  const { title, text } = timestamp(value, withTime);
+  return <time title={title} dateTime={value}>{text}</time>;
 }
-export function Crumbs({ title }: { title: string }) {
-  return <div className="crumb"><Link to="/incidents">Incidents</Link><ChevronRight />{title}</div>;
+export function Crumbs({ title, id }: { title: string; id?: string }) {
+  const { state } = useLocation();
+  const [expanded, setExpanded] = useState(false);
+  return <div className="crumb"><Link to={listLocation(state)}>Incidents</Link><ChevronRight />
+    {id ? <button className="min-w-0 border-0 bg-transparent px-1" title={id}
+      aria-label={(expanded ? 'Shorten ID ' : 'Show full ID ') + id}
+      aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+      <span>{expanded ? id : id.slice(0, 6) + '…' + id.slice(-4)}</span>
+    </button> : title}</div>;
 }
 export function Loading() {
   return <div role="status" className="stack" aria-label="Loading">{[1,2,3,4].map(i =>

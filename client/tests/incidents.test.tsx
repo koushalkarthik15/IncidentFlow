@@ -14,7 +14,7 @@ const item = { id, title: 'Delayed notifications', description: 'Messages arrivi
   resolutionNote: null, resolvedAt: null, createdAt: date, updatedAt: date };
 const pagination = { page: 1, limit: 20, total: 1, totalPages: 1, hasNext: false, hasPrevious: false };
 
-function mount(path: string, admin = false, resolved = false, empty = false) {
+function mount(path: string, admin = false, resolved = false, empty = false, investigating = false) {
   const calls: unknown[] = [];
   vi.stubGlobal('fetch', vi.fn(async (url: string, options: RequestInit) => {
     if (url.endsWith('/me')) return Response.json({ data: {
@@ -31,7 +31,8 @@ function mount(path: string, admin = false, resolved = false, empty = false) {
       calls.push(JSON.parse(String(options.body)));
       return Response.json({ error: { code: 'REVISION_CONFLICT', currentRevision: 8 } }, { status: 409 });
     }
-    return Response.json({ data: resolved ? { ...item, status: 'RESOLVED', resolvedAt: date, resolutionNote: 'Queue drained' } : item });
+    return Response.json({ data: resolved ? { ...item, status: 'RESOLVED', resolvedAt: date, resolutionNote: 'Queue drained' }
+      : investigating ? { ...item, status: 'INVESTIGATING' } : item });
   }));
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
     <MemoryRouter initialEntries={[path]}><App /></MemoryRouter></QueryClientProvider>);
@@ -58,12 +59,15 @@ it('shows member actions and history without deletion', async () => {
   mount('/incidents/' + id);
   await screen.findByText('Start investigation');
   await screen.findByText('Resolve incident');
+  expect(screen.getByText('Start investigation').classList.contains('primary')).toBe(true);
+  expect(screen.getByText('Resolve incident').classList.contains('primary')).toBe(false);
   await screen.findByText('Delays returned');
   expect(screen.queryByText('Delete incident')).toBeNull();
 });
 it('allows admins to reopen or delete resolved incidents without editing', async () => {
   mount('/incidents/' + id, true, true);
   await screen.findByText('Reopen incident');
+  expect(screen.getByText('Reopen incident').classList.contains('primary')).toBe(true);
   await screen.findByText('Delete incident');
   expect(screen.queryByText('Edit incident')).toBeNull();
   expect(screen.queryByText('Resolve incident')).toBeNull();
@@ -76,6 +80,17 @@ it('sends only changes and original revision and retains conflicting draft', asy
   await screen.findByText(/Review latest revision/);
   expect(calls).toEqual([{ title: 'Revised description title', expectedRevision: 7 }]);
   expect(screen.getByDisplayValue('Revised description title')).toBe(input);
+});
+it('prioritizes resolution during investigation and copies the full ID', async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal('navigator', { clipboard: { writeText } });
+  mount('/incidents/' + id, false, false, false, true);
+  expect((await screen.findByText('Resolve incident')).classList.contains('primary')).toBe(true);
+  fireEvent.click(screen.getByText('aaaaaa…aaaa'));
+  expect(screen.getByText(id)).toBeTruthy();
+  fireEvent.click(screen.getByText('Copy ID'));
+  expect(writeText).toHaveBeenCalledWith(id);
+  await screen.findByText('ID copied');
 });
 it.each([1000,2000])('checks trimmed note boundaries at %i', max => {
   expect(validNote('  x  ',max)).toBe(false);

@@ -9,6 +9,7 @@ The dates below refer to Git commits. The phase records distinguish implementati
 - [03 · Incident CRUD](phases/phase-03-incident-crud.md) — Authenticated CRUD, optimistic concurrency and atomic history. All 56 tests passed. The developer confirmed independent verification on 2026-12-19. Commit 21cd9b7.
 - [04 · Lifecycle](phases/phase-04-incident-lifecycle.md) — Assignment, status transitions, activity timeline and development fixtures. Complete. CodeZero recorded 75 passing tests. The developer confirmed independent verification of the phase.
 - [05 · Frontend](phases/phase-05-frontend.md) — Recorded the [13 independent Phase 4 results](TESTING.md#phase-4-manual-lifecycle-verification). Frontend work in progress.
+- [05.1 · UI refinements](phases/phase-05-1-ui-refinements.md) — The developer approved the visual direction. Improved pagination, row density, timestamps, identifiers and action priority. Automated checks passed. Browser verification pending.
 
 ## Maintenance convention
 

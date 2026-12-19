@@ -30,9 +30,9 @@ export function Actions({ item, user }: { item: IncidentDto; user: Authenticated
           <Failure error={users.error} retry={() => void users.refetch()} />
           {item.assignee?.id !== user.id && <button onClick={() => assign(user.id)}>Assign to me</button>}
           <Link className="btn" to={'/incidents/' + item.id + '/edit'}><Pencil />Edit incident</Link>
-          {item.status === 'OPEN' && <button onClick={() => save.mutate({ kind: 'status',
+          {item.status === 'OPEN' && <button className="primary" onClick={() => save.mutate({ kind: 'status',
             body: { expectedRevision: item.revision, status: 'INVESTIGATING' } })}>Start investigation</button>}
-          <button className="primary" onClick={() => open('Resolve')}>Resolve incident</button>
+          <button className={item.status === 'INVESTIGATING' ? 'primary' : undefined} onClick={() => open('Resolve')}>Resolve incident</button>
         </>}
       {user.role === 'ADMIN' && <button className="danger mt-3" onClick={() => open('Delete')}><Trash2 />Delete incident</button>}
       {save.isPending && <p role="status">Updating…</p>}

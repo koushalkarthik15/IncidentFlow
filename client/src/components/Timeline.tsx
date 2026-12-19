@@ -31,7 +31,7 @@ export function Timeline({ incident }: { incident: IncidentDto }) {
       const assigned = e.changes.find(c => c.field === 'assigneeId');
       return <li key={e.id}><Avatar name={e.actor.name} /><div>
         <strong>{e.actor.name}</strong> {verbs[e.action]}
-        <div className="meta">Rev {e.incidentRevision} · <Timestamp value={e.createdAt} /></div>
+        <div className="meta">Rev {e.incidentRevision} · <Timestamp withTime value={e.createdAt} /></div>
         {assigned && <p>{person(assigned.previousValue)} → {person(assigned.newValue)}</p>}
         {e.changes.filter(c => c.field !== 'assigneeId' && e.action !== 'INCIDENT_CREATED' && c.field !== 'resolutionNote').map(c =>
           <p key={c.field}>{c.field.replace(/([A-Z])/g,' $1').toLowerCase()} · {c.previousValue ?? 'None'} → {c.newValue ?? 'None'}</p>)}

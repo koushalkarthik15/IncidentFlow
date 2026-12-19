@@ -1,5 +1,15 @@
 # Verification
 
+## Phase 5.1 browser checks
+
+Independent verification pending. CodeZero passed typecheck, lint, root tests (18 client tests) and build. See [Phase 5.1](phases/phase-05-1-ui-refinements.md) for test boundaries.
+
+1. Use an isolated workspace with 24 incidents. Open `/incidents`. Verify “Showing 1–10 of 24 incidents”, disabled Previous and the request for page 1 with limit 10.
+2. Navigate by keyboard using Next, Previous and numbered buttons. Confirm heading focus, page indicator, changed results and disabled Next on page 3. Refresh and use Back and Forward. Check the URL against each uncached list request.
+3. Switch to 20 and 50 rows from a later page. Each change should reset to page 1. Verify no horizontal overflow at 320px and 390px, and check laptop density and hover states.
+4. Compare a date and timeline timestamp to local time. Expand the breadcrumb and compare Copy ID with the full ID. Check the primary actions for open, investigating and resolved incidents.
+5. In disposable test data with 11 incidents, open the only item on page 2 and soft-delete it as admin. Expect page 1 with ten rows. Check an empty dataset separately for the create action and absent pager.
+
 ## Phase 4 development seed
 
 **Developer action only.** This writes data. Use a transaction-capable MongoDB

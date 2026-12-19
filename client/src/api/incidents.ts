@@ -1,5 +1,6 @@
+import { listLocation } from '../lib/listLocation.js';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { z } from 'zod';
 import { userSummarySchema } from '@incidentflow/shared/auth';
 import { incidentDto, type CreateIncident, type EditIncident, type AssignmentInput, type StatusInput } from '@incidentflow/shared/incidents';
@@ -18,6 +19,7 @@ type Write = { kind: 'create'; body: CreateIncident } |
 export function useWrite(id = '', done?: () => void) {
   const cache = useQueryClient();
   const navigate = useNavigate();
+  const { state } = useLocation();
   const base = '/incidents/' + id;
   return useMutation({
     retry: false,
@@ -42,7 +44,7 @@ export function useWrite(id = '', done?: () => void) {
       void cache.invalidateQueries({ queryKey: ['incidents'] });
       done?.();
       if (['create','edit','delete'].includes(action.kind)) {
-        navigate(data ? '/incidents/' + data.id : '/incidents', { replace: true });
+        navigate(data ? '/incidents/' + data.id : listLocation(state), { replace: true, state });
       }
       const message = { create: 'Incident created', edit: 'Changes saved', delete: 'Incident deleted',
         status: 'Status updated', assignee: 'Assignment updated' }[action.kind];

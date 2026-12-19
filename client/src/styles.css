@@ -77,7 +77,7 @@ summary span+span { @apply max-w-44 truncate max-sm:hidden; }
 .gridbox,.empty,aside,.resolution { @apply border border-line rounded-lg bg-surface; }
 .empty { @apply grid place-items-center gap-4 py-20; }
 .entry { display:grid; grid-template-columns:minmax(0,1fr) 9% 16% 19% 11%; align-items:center;
-  @apply gap-3 px-5 py-4 border-b border-line last:border-0 hover:bg-hover; }
+  @apply gap-3 px-5 py-3 border-b border-line last:border-0 hover:bg-hover; }
 .entry a { @apply font-medium hover:underline; }
 .entry p,.headings,.meta,time { @apply text-xs text-sub; }
 .entry p { margin-top:4px }
@@ -120,8 +120,27 @@ dialog::backdrop { background:rgb(0 0 0 / .75) }
   .detail { display:flex; flex-direction:column; gap:24px }
   aside { width:100% }
   .headings { display:none }
-  article.entry { display:flex; flex-wrap:wrap; padding:16px }
+  article.entry { display:flex; flex-wrap:wrap; padding:12px 16px }
   .entry>div { width:100% }
   .entry .person { flex-basis:100% }
   .entry time { margin-left:auto }
+}
+
+.pager,.pages,.numbers,.pager label { @apply flex flex-wrap items-center gap-2; }
+.pager { @apply mt-5 gap-4 text-sub text-[13px]; }
+.pager label { margin-left:auto }
+.pager select { width:auto; margin:0; padding:6px 9px; color:var(--color-ink) }
+.pages button { padding-inline:10px; min-width:36px; color:var(--color-ink) }
+.numbers { gap:4px }
+.numbers button { padding-inline:6px; background:transparent; border-color:transparent }
+.numbers button:hover { background:var(--color-hover) }
+.numbers [aria-current=page],.numbers [aria-current=page]:hover { background:var(--color-action); color:var(--color-on-action) }
+@media(max-width:960px) {
+  .pages { width:100%; justify-content:space-between }
+}
+@media(max-width:620px) {
+  .pager { gap:12px; justify-content:center }
+  .pager label { margin:0 }
+  .numbers { order:1; width:100%; justify-content:center }
+  .numbers button { min-width:40px }
 }
