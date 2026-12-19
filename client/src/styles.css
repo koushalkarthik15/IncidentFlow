@@ -1,9 +1,127 @@
+@import "@fontsource-variable/geist/index.css";
+@import "@fontsource-variable/geist-mono/index.css";
 @import "tailwindcss";
 
-body {
-  @apply min-h-screen bg-slate-50 text-slate-900 antialiased;
+@theme {
+  --font-sans: "Geist Variable", sans-serif;
+  --font-mono: "Geist Mono Variable", monospace;
+  --color-page: #000;
+  --color-surface: #0a0a0a;
+  --color-secondary: #111;
+  --color-raised: #141414;
+  --color-hover: #171717;
+  --color-line: #262626;
+  --color-edge: #3f3f46;
+  --color-ink: #ededed;
+  --color-sub: #a1a1aa;
+  --color-muted: #8b8b95;
+  --color-action: #fafafa;
+  --color-on-action: #090909;
+  --color-critical: #ff8989;
+  --color-high: #ffad73;
+  --color-warning: #efc46a;
+  --color-progress: #82baff;
+  --color-success: #69daa4;
 }
+@layer base {
+  :root { color-scheme: dark; }
+  body { @apply bg-page text-ink text-sm antialiased; overflow-wrap:anywhere }
+  h1 { @apply text-[28px] font-semibold tracking-[-.04em] leading-tight; }
+  h2 { @apply text-[17px] font-semibold tracking-tight; }
+  p { @apply text-sub leading-relaxed; }
+  h1+p { margin-top:6px }
+  svg { width:16px; height:16px; flex:none }
+  button,.btn { @apply inline-flex items-center justify-center gap-2 rounded-md bg-secondary border border-edge px-3 font-medium cursor-pointer;
+    min-height:38px; transition:background-color .15s; }
+  button:hover,.btn:hover { @apply bg-hover; }
+  button:disabled { opacity:.5; cursor:not-allowed }
+  :focus-visible { outline:2px solid var(--color-sub); outline-offset:3px }
+  label { @apply block text-sm font-medium; }
+  input,textarea,select { @apply block w-full mt-2 bg-surface border border-edge rounded-md px-3 py-2.5 font-normal; }
+  input::placeholder,textarea::placeholder { @apply text-muted; }
+  [role=alert] { @apply block mt-2 text-critical text-sm; }
+  @media(max-width:640px) { button,.btn,input,select { min-height:44px } input,textarea,select { font-size:16px } }
+  @media(prefers-reduced-motion:reduce) { *,*::before,*::after { transition:none!important; animation:none!important } }
+}
+.primary { @apply bg-action text-on-action border-transparent hover:bg-ink; }
+.wrap { width:min(1344px,92%); margin:auto }
+main.wrap { padding-block:clamp(24px,4vw,52px) 80px }
+.center { display:grid; place-items:center; min-height:100dvh; padding:20px }
+.stack { @apply flex flex-col gap-5; }
+.signin { width:min(380px,100%); min-width:0 }
+.signin .brand { margin-bottom:16px }
+.signin .primary { min-height:43px }
+.password { position:relative }
+.password input { padding-right:46px }
+.password button { @apply absolute right-0 inset-y-0 bg-transparent border-0 text-sub hover:text-ink; }
+header { @apply border-b border-line; }
+.bar,.brand,summary { @apply flex items-center gap-2; }
+.bar { height:64px; gap:clamp(12px,4vw,50px) }
+.brand { @apply text-lg tracking-[-.04em] font-semibold; }
+nav a { @apply text-sub font-medium inline-flex items-center; height:64px }
+nav a.active { @apply border-b-2 border-ink text-ink; }
+details { margin-left:auto; position:relative }
+summary { cursor:pointer; min-height:44px }
+summary::-webkit-details-marker { display:none }
+summary span+span { @apply max-w-44 truncate max-sm:hidden; }
+.avatar { @apply inline-grid place-items-center shrink-0 bg-hover rounded-full border border-edge text-xs font-medium size-8; }
+.menu { @apply absolute top-full right-0 rounded-lg bg-raised border border-edge p-4 w-56 z-20; }
+.menu button { @apply mt-4 w-full; }
+@media(max-width:380px) { .brand { font-size:15px } summary svg { display:none } }
 
-[aria-live] span {
-  @apply size-3 rounded-full;
+.row,.person,.crumb,.state { @apply flex items-center gap-2; }
+.row { @apply justify-between flex-wrap; }
+.crumb { @apply text-sub mb-7 text-xs font-mono; }
+.crumb a { @apply text-sm font-sans hover:text-ink; }
+.crumb svg { flex-shrink:0 }
+.gridbox,.empty,aside,.resolution { @apply border border-line rounded-lg bg-surface; }
+.empty { @apply grid place-items-center gap-4 py-20; }
+.entry { display:grid; grid-template-columns:minmax(0,1fr) 9% 16% 19% 11%; align-items:center;
+  @apply gap-3 px-5 py-4 border-b border-line last:border-0 hover:bg-hover; }
+.entry a { @apply font-medium hover:underline; }
+.entry p,.headings,.meta,time { @apply text-xs text-sub; }
+.entry p { margin-top:4px }
+.headings { @apply bg-secondary py-3 rounded-t-lg; }
+.person { @apply text-[13px]; min-width:0 }
+.person .avatar { @apply size-6 text-[10px]; }
+.badge,time,.meta { @apply font-mono; }
+.badge { @apply text-xs rounded px-1.5 py-0.5 font-medium; width:fit-content;
+  background:color-mix(in srgb,currentColor 8%,transparent);
+  border:1px solid color-mix(in srgb,currentColor 22%,transparent) }
+.SEV1,.danger { color:var(--color-critical) }
+.SEV2 { color:var(--color-high) }
+.SEV3 { color:var(--color-warning) }
+.SEV4 { color:var(--color-sub) }
+.state { font-size:13px }
+.state::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--color-warning) }
+.INVESTIGATING::before { background:var(--color-progress) }
+.RESOLVED::before { background:var(--color-success) }
+.editor { max-width:680px; margin:auto }
+.detail { display:grid; grid-template-columns:minmax(0,2fr) minmax(300px,1fr); gap:36px 6%; grid-template-rows:auto 1fr }
+.detail>* { min-width:0 }
+aside { grid-column:2; grid-row:1 / 3; align-self:start; padding:22px }
+dl { @apply my-5 border-b border-line pb-4; }
+dl div { @apply flex justify-between gap-4 py-1.5; }
+dt { @apply text-sub; }
+dd { text-align:right }
+fieldset.stack { gap:10px; min-width:0 }
+.resolution { @apply p-5 border-l-success; }
+.timeline { @apply border-t border-line pt-6; }
+.timeline ol { margin-top:24px }
+.timeline li { @apply relative flex gap-3 pb-7 text-sub; }
+.timeline li:not(:last-child)::before { content:""; position:absolute; left:16px; top:32px; bottom:0; width:1px; background:var(--color-line) }
+.timeline strong { @apply text-ink font-medium; }
+.meta { margin-block:4px 8px }
+blockquote { @apply whitespace-pre-wrap border-l-2 border-edge pl-3 text-ink mt-2; }
+dialog { @apply m-auto rounded-lg bg-raised border border-edge text-ink p-6; width:min(440px,94vw); max-height:90dvh }
+dialog::backdrop { background:rgb(0 0 0 / .75) }
+.toast { @apply fixed bottom-6 left-1/2 -translate-x-1/2 bg-raised border border-edge rounded-lg py-3 px-5; }
+@media(max-width:850px) {
+  .detail { display:flex; flex-direction:column; gap:24px }
+  aside { width:100% }
+  .headings { display:none }
+  article.entry { display:flex; flex-wrap:wrap; padding:16px }
+  .entry>div { width:100% }
+  .entry .person { flex-basis:100% }
+  .entry time { margin-left:auto }
 }

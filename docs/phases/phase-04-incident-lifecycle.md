@@ -63,7 +63,7 @@ The unchanged test now observes code 121, checks rollback and resumes seeding.
 
 ## Independent manual verification and closure
 
-The developer confirmed “I have completed Phase 4 independent verification.” This confirmation covers the phase as a whole. No individual manual outcomes were supplied. Phase 4 is complete.
+Phase 4 is complete. The developer independently confirmed creation, assignment, reassignment, unassignment, investigation, resolution, reopening and second resolution. History preserved earlier resolution information and consecutive revisions 1–9. Rejected actions left history unchanged. Editing a resolved incident, submitting a stale revision and requesting an invalid transition each returned HTTP 409. Administrator soft deletion succeeded and deleted history returned HTTP 404. See the [manual results](../TESTING.md#phase-4-manual-lifecycle-verification).
 
 <details>
 <summary>Complete original Phase 4 development prompt</summary>

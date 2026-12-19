@@ -5,7 +5,10 @@ import { App } from './App.js';
 import './styles.css';
 
 createRoot(document.getElementById('root')!).render(
-  <QueryClientProvider client={new QueryClient()}>
+  <QueryClientProvider client={new QueryClient({ defaultOptions: {
+    queries: { staleTime: 30000, retry: false },
+    mutations: { retry: false, networkMode: 'always' },
+  } })}>
     <BrowserRouter>
       <Routes><Route path="*" element={<App />} /></Routes>
     </BrowserRouter>

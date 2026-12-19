@@ -74,7 +74,21 @@ collections. Disable both switches and remove the temporary password.
 
 ## Phase 4 manual lifecycle verification
 
-**Independent manual verification.** The developer confirmed completion of Phase 4 verification as a whole. Individual steps below are instructions with no separate pass claims.
+**Independent manual verification.** The developer confirmed these Phase 4 results.
+
+- Incident creation succeeded.
+- Assignment, reassignment and unassignment succeeded.
+- Investigation succeeded.
+- Resolution and reopening succeeded.
+- Second resolution succeeded.
+- Activity history contained consecutive revisions 1–9.
+- Previous resolution information was preserved.
+- Rejected operations did not modify activity history.
+- Editing a resolved incident returned HTTP 409.
+- Stale revision submission returned HTTP 409.
+- Invalid status transition returned HTTP 409.
+- Administrator soft deletion succeeded.
+- Accessing deleted incident history returned HTTP 404.
 
 **CodeZero automated verification.** Typecheck, lint, all 75 tests across seven files and `git diff --check` passed. See the [Phase 4 record](phases/phase-04-incident-lifecycle.md) for the rollback fix and verification limits.
 
