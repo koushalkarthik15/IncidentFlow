@@ -1,5 +1,185 @@
 # Verification
 
+## Phase 4 development seed
+
+**Developer action only.** This writes data. Use a transaction-capable MongoDB
+replica set and verify the target before opting in. A standalone local server
+cannot run fixture transactions. Configure the server environment as in the
+[README](../README.md). Leave the persistent seed switches disabled by default.
+
+Both targets require NODE_ENV=development, ALLOW_DEMO_SEED=true and a unique
+15–128 character DEMO_PASSWORD. The database must be exactly `incidentflow_dev`.
+
+- **Local** — Use localhost or 127.0.0.1 as in .env.example. An optional
+  port and replicaSet parameter are supported. Leave ALLOW_ATLAS_SEED=false.
+- **Atlas** — Use an existing mongodb+srv URI in MONGODB_URI with the explicit
+  database path `/incidentflow_dev` before any query string. Set ALLOW_ATLAS_SEED=true
+  and ATLAS_SEED_ALLOWED_HOST to the exact SRV hostname from the approved
+  development cluster. Enter only the hostname, without credentials, scheme,
+  port, path or wildcard. Supported query options are retryWrites, w, appName,
+  authSource and readPreference. Use a database user scoped to incidentflow_dev.
+  Confirm the development cluster independently before enabling writes.
+
+Run `npm.cmd run seed` only when ready to insert accounts and fixtures. The command
+checks the database and original SRV hostname before initializing the user
+model. A resolved replica member can have a different hostname. Disable
+both opt-ins and remove DEMO_PASSWORD afterward. The server never seeds at startup.
+
+The four addresses are admin, member1, member2 and member3 at
+`@incidentflow.example`. All share the initial password, including the
+administrator. Keep the database private and never reuse this password.
+Each record has an independent salt. Reruns insert missing records only,
+preserve changes and refuse conflicting identifiers or email addresses.
+An interrupted run may be resumed. Changing DEMO_PASSWORD cannot reset an account.
+
+In a disposable PowerShell session, with the private URI and DEMO_PASSWORD
+already configured, choose the target explicitly. Do not enter any secret
+in the hostname prompt. This command does not start the web server.
+
+```powershell
+$target = Read-Host 'Confirm authorized development target (local or atlas)'
+if ($target -notin @('local','atlas')) { throw 'Unknown target' }
+$env:ALLOW_DEMO_SEED = 'true'
+$env:ALLOW_ATLAS_SEED = 'false'
+try {
+  if ($target -eq 'atlas') {
+    $env:ATLAS_SEED_ALLOWED_HOST = Read-Host 'Approved development SRV hostname only'
+    $env:ALLOW_ATLAS_SEED = 'true'
+  }
+  npm.cmd run seed
+  if ($LASTEXITCODE -ne 0) { throw 'Seed failed' }
+  npm.cmd run seed
+  if ($LASTEXITCODE -ne 0) { throw 'Repeat seed failed' }
+} finally {
+  $env:ALLOW_DEMO_SEED = 'false'
+  $env:ALLOW_ATLAS_SEED = 'false'
+  Remove-Item Env:ATLAS_SEED_ALLOWED_HOST -ErrorAction SilentlyContinue
+}
+```
+
+| Summary | Fresh | Four accounts already present | Repeat |
+| --- | ---: | ---: | ---: |
+| Demo accounts created | 4 | 0 | 0 |
+| Demo accounts skipped | 0 | 4 | 4 |
+| Demo incidents created | 24 | 24 | 0 |
+| Demo incidents skipped | 0 | 0 | 24 |
+| Demo activities created | 71 | 71 | 0 |
+
+Expect eight fixtures per status on first insertion, 21 assigned and three
+unassigned, covering five services and SEV1–4. Two resolved fixtures have
+previously reopened. Existing user-created records are additional. Keep
+edited and deleted fixtures in place. After a failure check the target,
+account conflicts and inactive demo assignees before retrying. Do not clear
+collections. Disable both switches and remove the temporary password.
+
+## Phase 4 manual lifecycle verification
+
+**Independent manual verification.** The developer confirmed completion of Phase 4 verification as a whole. Individual steps below are instructions with no separate pass claims.
+
+**CodeZero automated verification.** Typecheck, lint, all 75 tests across seven files and `git diff --check` passed. See the [Phase 4 record](phases/phase-04-incident-lifecycle.md) for the rollback fix and verification limits.
+
+This workflow creates a test incident and
+soft-deletes it. Start development with the configured APP_ORIGIN. Use a
+fresh PowerShell session without tracing or transcripts. Supply the exact
+browser origin at the prompt (for example http://127.0.0.1:5173). The
+commands assume all four demo accounts are active.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$origin = (Read-Host 'Development APP_ORIGIN').TrimEnd('/')
+$api = "$origin/api/v1"
+$base = "$api/incidents"
+
+function New-IncidentFlowSession([string]$email) {
+  $first = Invoke-RestMethod "$api/auth/csrf" -SessionVariable jar
+  $headers = @{ Origin = $origin; 'X-CSRF-Token' = $first.data.csrfToken }
+  $credential = Get-Credential -UserName $email -Message 'Development login'
+  $body = @{email=$email; password=$credential.GetNetworkCredential().Password} | ConvertTo-Json
+  $login = Invoke-RestMethod "$api/auth/login" -WebSession $jar -Method Post -Headers $headers -Body $body -ContentType 'application/json'
+  $headers['X-CSRF-Token'] = $login.data.csrfToken
+  return @{ WebSession=$jar; Headers=$headers }
+}
+function Assert-IncidentFlowFailure([int]$status, [scriptblock]$operation) {
+  try { $null = & $operation }
+  catch {
+    if ([int]$_.Exception.Response.StatusCode -ne $status) { throw }
+    Write-Host "Confirmed HTTP $status"
+    return
+  }
+  throw "Expected HTTP $status"
+}
+function Update-IncidentFlowRecord([string]$path, [hashtable]$fields) {
+  $fields.expectedRevision = $row.revision
+  $result = Invoke-RestMethod @member "$url/$path" -Method Patch -ContentType 'application/json' -Body ($fields | ConvertTo-Json)
+  if ($result.data.revision -ne ($row.revision + 1)) { throw 'Unexpected revision' }
+  return $result.data
+}
+function Get-IncidentFlowHistory {
+  $page = 1
+  do {
+    $batch = Invoke-RestMethod @member "$url/activities?page=$page&limit=5"
+    $batch.data
+    $page++
+  } while ($batch.pagination.hasNext)
+}
+
+$member = New-IncidentFlowSession 'member1@incidentflow.example'
+$people = (Invoke-RestMethod @member "$api/users").data
+$engineers = @($people | Where-Object { $_.role -eq 'MEMBER' -and $_.isActive })
+if ($engineers.Count -lt 2) { throw 'Two active engineers required' }
+$body = @{title='Gateway timeout during checkout'; description='Card payments exceed the gateway deadline.'; affectedService='PAYMENTS'; severity='SEV2'; assigneeId=$null}
+$row = (Invoke-RestMethod @member $base -Method Post -ContentType 'application/json' -Body ($body | ConvertTo-Json)).data
+$url = "$base/$($row.id)"
+$row.id
+$row = Update-IncidentFlowRecord 'assignee' @{assigneeId=$engineers[0].id}
+$row = Update-IncidentFlowRecord 'assignee' @{assigneeId=$engineers[1].id}
+$row = Update-IncidentFlowRecord 'assignee' @{assigneeId=$null}
+$row = Update-IncidentFlowRecord 'assignee' @{assigneeId=$engineers[0].id}
+$row = Update-IncidentFlowRecord 'status' @{status='INVESTIGATING'}
+$note = 'Rolled back gateway deployment and verified checkout.'
+$row = Update-IncidentFlowRecord 'status' @{status='RESOLVED'; note=$note}
+if (!$row.resolvedAt -or $row.resolutionNote -ne $note) { throw 'First resolution missing' }
+$edit = @{expectedRevision=$row.revision; severity='SEV1'} | ConvertTo-Json
+Assert-IncidentFlowFailure 409 { Invoke-RestMethod @member $url -Method Patch -ContentType 'application/json' -Body $edit }
+$reason = 'Card timeouts returned in a second region.'
+$row = Update-IncidentFlowRecord 'status' @{status='INVESTIGATING'; note=$reason}
+if ($null -ne $row.resolvedAt -or $null -ne $row.resolutionNote) { throw 'Reopen failed' }
+$latest = 'Corrected both regional routes and replayed payments.'
+$row = Update-IncidentFlowRecord 'status' @{status='RESOLVED'; note=$latest}
+if (!$row.resolvedAt -or $row.resolutionNote -ne $latest) { throw 'Latest resolution missing' }
+$history = @(Get-IncidentFlowHistory)
+$history | ConvertTo-Json -Depth 8
+if ($history.Count -ne $row.revision) { throw 'History count mismatch' }
+for ($i=0; $i -lt $history.Count; $i++) {
+  if ($history[$i].incidentRevision -ne ($row.revision - $i)) { throw 'Revision gap' }
+}
+if ($history[0].note -ne $latest -or $history[1].note -ne $reason -or $history[2].note -ne $note) { throw 'History notes missing' }
+$cleared = $history[1].changes | Where-Object field -eq 'resolvedAt'
+$prior = $history[2].changes | Where-Object field -eq 'resolvedAt'
+if (!$prior.newValue -or $cleared.previousValue -ne $prior.newValue -or $null -ne $cleared.newValue) { throw 'Resolution timestamp lost' }
+Assert-IncidentFlowFailure 409 { Invoke-RestMethod @member $url -Method Patch -ContentType 'application/json' -Body $edit }
+Assert-IncidentFlowFailure 409 { Update-IncidentFlowRecord 'status' @{status='OPEN'} }
+$after = @(Get-IncidentFlowHistory)
+if (($after.id -join ',') -ne ($history.id -join ',')) { throw 'Rejected request changed history' }
+$admin = New-IncidentFlowSession 'admin@incidentflow.example'
+Invoke-RestMethod @admin "$($url)?expectedRevision=$($row.revision)" -Method Delete
+Assert-IncidentFlowFailure 404 { Invoke-RestMethod @admin "$url/activities" }
+Invoke-RestMethod @member "$api/auth/logout" -Method Post
+Invoke-RestMethod @admin "$api/auth/logout" -Method Post
+Remove-Variable member,admin
+```
+
+In Atlas Data Explorer select the approved development cluster and
+`incidentflow_dev`. In incidents filter by `{_id:ObjectId("<printed ID>")}`.
+In activities filter by `{incidentId:ObjectId("<printed ID>")}` and sort
+by `{incidentRevision:1}`. Compare the incident revision to the event count.
+Expect consecutive revisions beginning at one, increasing times, both
+resolution notes and the reopening reason. The last event after deletion
+must be INCIDENT_DELETED with the admin actor. Check deletedAt and deletedBy
+on the retained row. For seeded fixtures compare the creation time and last
+activity time to createdAt and updatedAt and inspect the latest resolution.
+Do not export credentials or session data.
+
 ## Phase 3 incident verification
 
 CodeZero verified typechecking, lint and 56 passing tests across six files.
@@ -103,31 +283,7 @@ npm.cmd run build
 git diff --check
 ```
 
-For a deliberate development seed, follow README.md and check your target
-independently. A local invocation can write remotely if MONGODB_URI selects
-Atlas. In a new PowerShell session set the opt-ins only for that session.
-Keep the database URI and DEMO_PASSWORD in your private configuration.
-
-```powershell
-$env:ALLOW_DEMO_SEED = 'true'
-# Atlas only. Leave these two lines out for local MongoDB.
-$env:ALLOW_ATLAS_SEED = 'true'
-$env:ATLAS_SEED_ALLOWED_HOST = Read-Host 'Approved development SRV hostname only'
-try {
-  npm.cmd run seed
-  if ($LASTEXITCODE -ne 0) { throw 'First seed failed' }
-  npm.cmd run seed
-  if ($LASTEXITCODE -ne 0) { throw 'Repeat seed failed' }
-} finally {
-  $env:ALLOW_DEMO_SEED = 'false'
-  $env:ALLOW_ATLAS_SEED = 'false'
-  Remove-Item Env:ATLAS_SEED_ALLOWED_HOST -ErrorAction SilentlyContinue
-}
-```
-
-Expect four creations on an empty database, fewer if matching demo records
-exist, then zero on the second run. Existing passwords, roles and inactive
-flags must remain unchanged. Do not share the initial administrator password.
+For current provisioning see the [Phase 4 seed workflow](#phase-4-development-seed).
 
 ## Phase 2 results before the Atlas compatibility fix
 

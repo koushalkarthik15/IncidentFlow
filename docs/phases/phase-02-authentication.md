@@ -1,5 +1,7 @@
 # Phase 02 · Authentication, authorization and account provisioning
 
+The developer separately confirmed completion of the manual authentication workflow at the start of Phase 4.
+
 **Objective and status** — Require valid sessions and current account permissions, and provision four demonstration accounts on explicit request. Complete and independently verified. Commit 94f8a46.
 
 ## Approved implementation and acceptance

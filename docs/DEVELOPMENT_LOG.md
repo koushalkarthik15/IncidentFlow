@@ -6,7 +6,8 @@ The dates below refer to Git commits. The phase records distinguish implementati
 - [01 · Infrastructure](phases/phase-01-infrastructure.md) — 5c180b8 on 2026-12-19 introduced the workspace, public health API, React shell and transaction checks.
 - [01.1 · Security](phases/phase-01-1-security-remediation.md) — f0ceda2 on 2026-12-19 upgraded affected dependencies and expanded regression checks.
 - [02 · Authentication](phases/phase-02-authentication.md) — 94f8a46 on 2026-12-19 added sessions, CSRF, authorization and guarded account provisioning.
-- [03 · Incident CRUD](phases/phase-03-incident-crud.md) — Authenticated CRUD, optimistic concurrency and atomic history. All 56 tests passed. The developer confirmed independent verification on 2026-12-19.
+- [03 · Incident CRUD](phases/phase-03-incident-crud.md) — Authenticated CRUD, optimistic concurrency and atomic history. All 56 tests passed. The developer confirmed independent verification on 2026-12-19. Commit 21cd9b7.
+- [04 · Lifecycle](phases/phase-04-incident-lifecycle.md) — Assignment, status transitions, activity timeline and development fixtures. Complete. CodeZero recorded 75 passing tests. The developer confirmed independent verification of the phase.
 
 ## Maintenance convention
 

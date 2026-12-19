@@ -1,7 +1,9 @@
 import { Router, type RequestHandler } from 'express';
 import type { Connection } from 'mongoose';
 import { z } from 'zod';
-import { createIncident, editIncident, objectId, deleteQuery, listQuery } from '@incidentflow/shared/incidents';
+import {
+  createIncident, editIncident, objectId, deleteQuery, listQuery, assignmentInput, statusInput,
+} from '@incidentflow/shared/incidents';
 import { ApiError } from '../../middleware.js';
 import { requireRole } from '../../middleware/authentication.js';
 import { incidentService } from './incident.service.js';
@@ -36,6 +38,19 @@ export async function incidentRoutes(db: Connection, authenticated: RequestHandl
   router.get('/:id', async (req, res) => {
     if (Object.keys(req.query).length) throw invalid();
     res.json({ data: await service.detail(req.params.id) });
+  });
+  router.get('/:id/activities', async (req, res) => {
+    res.json(await service.timeline(req.params.id, parse(listQuery, req.query)));
+  });
+  router.patch('/:id/assignee', async (req, res) => {
+    if (Object.keys(req.query).length) throw invalid();
+    const input = parse(assignmentInput, req.body);
+    res.json({ data: await service.mutate(req.params.id, req.user!.id, { kind: 'assign', input }) });
+  });
+  router.patch('/:id/status', async (req, res) => {
+    if (Object.keys(req.query).length) throw invalid();
+    const input = parse(statusInput, req.body);
+    res.json({ data: await service.mutate(req.params.id, req.user!.id, { kind: 'status', input }) });
   });
   router.patch('/:id', async (req, res) => {
     if (Object.keys(req.query).length) throw invalid();

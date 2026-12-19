@@ -36,6 +36,8 @@ function approvedAtlasTarget(uri: string, allowedHost: string | undefined) {
   return true;
 }
 
+export const demoAccountIds = demo.map(account => account._id);
+
 export function seedConfig(env: NodeJS.ProcessEnv) {
   const parsed = z.object({
     NODE_ENV: z.literal('development'),

@@ -4,8 +4,12 @@ import { userSummarySchema } from './auth.js';
 export const objectId = z.string().regex(/^[a-f\d]{24}$/i);
 export const severity = z.enum(['SEV1', 'SEV2', 'SEV3', 'SEV4']);
 export const status = z.enum(['OPEN', 'INVESTIGATING', 'RESOLVED']);
-export const affectedService = z.enum(['PAYMENTS', 'API']);
+export const affectedService = z.enum(['PAYMENTS', 'API', 'AUTHENTICATION', 'DATABASE', 'NOTIFICATIONS']);
 export const expectedRevision = z.int().positive();
+export const assignmentInput = z.strictObject({ expectedRevision, assigneeId: objectId.nullable() });
+export const statusInput = z.strictObject({ expectedRevision, status, note: z.string().trim().optional() });
+export type AssignmentInput = z.infer<typeof assignmentInput>;
+export type StatusInput = z.infer<typeof statusInput>;
 export const editable = {
   title: z.string().trim().min(5).max(150),
   description: z.string().trim().min(10).max(5000),
@@ -38,7 +42,7 @@ export const incidentPage = z.strictObject({
 });
 export const activityAction = z.enum([
   'INCIDENT_CREATED', 'INCIDENT_UPDATED', 'INCIDENT_DELETED',
-  'INCIDENT_ASSIGNED', 'INVESTIGATION_STARTED', 'INCIDENT_RESOLVED', 'INCIDENT_REOPENED',
+  'ASSIGNMENT_CHANGED', 'INVESTIGATION_STARTED', 'INCIDENT_RESOLVED', 'INCIDENT_REOPENED',
 ]);
 export const changeField = z.enum([...editableFields, 'status', 'assigneeId',
   'deletedAt', 'deletedBy', 'resolutionNote', 'resolvedAt']);
@@ -59,3 +63,13 @@ export type IncidentDto = z.infer<typeof incidentDto>;
 export type IncidentPage = z.infer<typeof incidentPage>;
 export type ActivityAction = z.infer<typeof activityAction>;
 export type ActivityChange = z.infer<typeof activityChange>;
+export const activityDto = z.strictObject({
+  id: objectId, incidentId: objectId, actor: summary, action: activityAction,
+  changes: z.array(activityChange).min(1).max(10), note: z.string().max(5000).nullable(),
+  incidentRevision: expectedRevision, createdAt: z.iso.datetime(),
+});
+export const activityPage = z.strictObject({
+  data: z.array(activityDto), pagination: incidentPage.shape.pagination,
+});
+export type ActivityDto = z.infer<typeof activityDto>;
+export type ActivityPage = z.infer<typeof activityPage>;

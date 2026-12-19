@@ -3,7 +3,7 @@ import { MongoMemoryReplSet } from 'mongodb-memory-server-core';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
-import { incidentDto, incidentPage } from '@incidentflow/shared/incidents';
+import { activityPage, incidentDto, incidentPage } from '@incidentflow/shared/incidents';
 import { createApp } from '../src/app.js';
 import { accountRoutes } from '../src/modules/auth/auth.routes.js';
 import { users } from '../src/modules/users/user.model.js';
@@ -35,6 +35,8 @@ async function login(alias: string) {
   const headers = { Origin: origin, 'X-CSRF-Token': result.body.data.csrfToken as string };
   return {
     agent, id: result.body.data.user.id as string,
+    change: (id: string, path: 'assignee' | 'status', input: object) =>
+      agent.patch(base + '/' + id + '/' + path).set(headers).send(input),
     create: (data: object = body) => agent.post(base).set(headers).send(data),
     edit: (id: string, input: object) => agent.patch(base + '/' + id).set(headers).send(input),
     remove: (id: string, revision: number) =>
@@ -265,4 +267,201 @@ it('allows one winner when two users submit the same revision', async () => {
   expect(await Activity.countDocuments()).toBe(2);
   expect((await Activity.findOne({ incidentRevision: 2 }).orFail()).changes[0]?.newValue)
     .toBe(winner.body.data.severity);
+});
+
+function assign(id: string, revision: number, assigneeId: string | null, actor = member) {
+  return actor.change(id, 'assignee', { expectedRevision: revision, assigneeId });
+}
+
+function move(id: string, revision: number, status: string, note?: string, actor = member) {
+  return actor.change(id, 'status', { expectedRevision: revision, status, note });
+}
+
+function timeline(id: string, actor = member) {
+  return actor.agent.get(base + '/' + id + '/activities');
+}
+
+const fixed = 'Rolled back the gateway and checked order completion.';
+const reason = 'Timeouts returned on the secondary gateway.';
+
+it('tracks self-assignment, reassignment from an inactive user, and removal', async () => {
+  const { id } = await create();
+  const other = await login('member2');
+  const result = await assign(id, 1, member.id).expect(200);
+  expect(result.body.data).toMatchObject({ assignee: { id: member.id }, status: 'OPEN', severity: 'SEV1' });
+  await assign(id, 2, other.id, other).expect(200);
+  await User.updateOne({ _id: other.id }, { isActive: false });
+  await move(id, 3, 'INVESTIGATING').expect(200);
+  await assign(id, 4, admin.id, admin).expect(200);
+  const cleared = await assign(id, 5, null).expect(200);
+  expect(cleared.body.data).toMatchObject({ assignee: null, revision: 6, status: 'INVESTIGATING' });
+  const page = activityPage.parse((await timeline(id).expect(200)).body);
+  expect(page.data.map(event => event.incidentRevision)).toEqual([6, 5, 4, 3, 2, 1]);
+  expect(page.data[0]?.changes).toEqual([{ field: 'assigneeId', previousValue: admin.id, newValue: null }]);
+  expect(page.data[1]?.changes).toEqual([{ field: 'assigneeId', previousValue: other.id, newValue: admin.id }]);
+  expect(page.data[2]?.action).toBe('INVESTIGATION_STARTED');
+  expect(page.data[3]?.actor).toMatchObject({ id: other.id, isActive: false });
+  expect(page.data[4]?.action).toBe('ASSIGNMENT_CHANGED');
+  expect(page.data[4]?.changes).toEqual([{ field: 'assigneeId', previousValue: null, newValue: member.id }]);
+});
+
+it('rejects invalid assignment inputs, inactive users, stale revisions and no-ops', async () => {
+  const { id } = await create();
+  for (const input of [{ assigneeId: null }, { expectedRevision: 1 },
+    { expectedRevision: 1, assigneeId: 'bad' }, { expectedRevision: 1, assigneeId: admin.id, severity: 'SEV2' }]) {
+    error(await member.change(id, 'assignee', input).expect(422), 'VALIDATION_ERROR');
+  }
+  const inactive = await User.findOneAndUpdate({ email: 'member2@incidentflow.example' },
+    { isActive: false }, { returnDocument: 'after' }).orFail();
+  for (const target of [unknownId, inactive._id.toString()]) {
+    error(await assign(id, 1, target).expect(422), 'INVALID_ASSIGNEE');
+  }
+  error(await assign(id, 1, null).expect(422), 'NO_CHANGES');
+  await assign(id, 1, member.id).expect(200);
+  error(await assign(id, 2, member.id).expect(422), 'NO_CHANGES');
+  error(await assign(id, 1, admin.id).expect(409), 'REVISION_CONFLICT');
+  await move(id, 2, 'RESOLVED', fixed).expect(200);
+  error(await assign(id, 3, null).expect(409), 'INCIDENT_RESOLVED');
+  expect(await Activity.countDocuments()).toBe(3);
+});
+
+it('resolves directly and preserves each resolution across repeated reopenings', async () => {
+  const { id } = await create();
+  await assign(id, 1, admin.id).expect(200);
+  const dates: string[] = [];
+  for (const revision of [2, 4, 6]) {
+    const note = fixed + ' Cycle ' + revision;
+    const start = Date.now();
+    const row = incidentDto.parse((await move(id, revision, 'RESOLVED', '  ' + note + '  ', admin).expect(200)).body.data);
+    expect(row).toMatchObject({ status: 'RESOLVED', revision: revision + 1, resolutionNote: note,
+      assignee: { id: admin.id }, reporter: { id: member.id } });
+    expect(Date.parse(row.resolvedAt!)).toBeGreaterThanOrEqual(start);
+    expect(Date.parse(row.resolvedAt!)).toBeLessThanOrEqual(Date.now());
+    dates.push(row.resolvedAt!);
+    if (revision === 6) break;
+    const reopened = await move(id, revision + 1, 'INVESTIGATING', ' ' + reason).expect(200);
+    expect(reopened.body.data).toMatchObject({ resolutionNote: null, resolvedAt: null,
+      status: 'INVESTIGATING', revision: revision + 2, assignee: { id: admin.id }, reporter: { id: member.id } });
+  }
+  const { data } = activityPage.parse((await timeline(id, admin).expect(200)).body);
+  const resolutions = data.filter(event => event.action === 'INCIDENT_RESOLVED').reverse();
+  expect(resolutions.map(e => e.changes[1]?.newValue)).toEqual(dates);
+  expect(data[0]?.note).toBe(fixed + ' Cycle 6');
+  expect(data[3]).toMatchObject({ action: 'INCIDENT_REOPENED', note: reason, changes: [
+    { field: 'status', previousValue: 'RESOLVED', newValue: 'INVESTIGATING' },
+    { field: 'resolvedAt', previousValue: dates[0], newValue: null },
+    { field: 'resolutionNote', previousValue: fixed + ' Cycle 2', newValue: null },
+  ] });
+});
+
+it('enforces the transition matrix and state-dependent note limits', async () => {
+  const { id } = await create();
+  error(await move(id, 1, 'OPEN').expect(409), 'INVALID_TRANSITION');
+  for (const input of [{ status: 'RESOLVED' }, { status: 'CLOSED', expectedRevision: 1 },
+    ...['reporter', 'resolvedAt', 'revision', 'previousStatus', 'title'].map(key =>
+      ({ expectedRevision: 1, status: 'INVESTIGATING', [key]: 'ignored' }))]) {
+    await member.change(id, 'status', input).expect(422);
+  }
+  await move(id, 1, 'INVESTIGATING').expect(200);
+  for (const target of ['OPEN', 'INVESTIGATING']) {
+    error(await move(id, 2, target).expect(409), 'INVALID_TRANSITION');
+  }
+  for (const note of [undefined, '', '     ', '1234', 'x'.repeat(2001)]) {
+    error(await move(id, 2, 'RESOLVED', note).expect(422), 'VALIDATION_ERROR');
+  }
+  await move(id, 2, 'RESOLVED', 'x'.repeat(2000)).expect(200);
+  for (const target of ['OPEN', 'RESOLVED']) {
+    error(await move(id, 3, target).expect(409), 'INVALID_TRANSITION');
+  }
+  for (const note of [undefined, '    ', '1234', 'x'.repeat(1001)]) {
+    error(await move(id, 3, 'INVESTIGATING', note).expect(422), 'VALIDATION_ERROR');
+  }
+  await move(id, 3, 'INVESTIGATING', 'x'.repeat(1000)).expect(200);
+  expect(await Activity.countDocuments()).toBe(4);
+  expect((await Incident.findById(id).orFail()).revision).toBe(4);
+});
+
+it('paginates safe activity DTOs and normalizes historical assignment labels', async () => {
+  const { id } = await create();
+  await assign(id, 1, admin.id).expect(200);
+  await Activity.collection.updateOne({ incidentRevision: 2 }, { $set: { action: 'INCIDENT_ASSIGNED' } });
+  const page = activityPage.parse((await timeline(id).query({ limit: 1 }).expect(200)).body);
+  expect(page.pagination).toEqual({ page: 1, limit: 1, total: 2, totalPages: 2, hasNext: true, hasPrevious: false });
+  expect(page.data[0]?.action).toBe('ASSIGNMENT_CHANGED');
+  expect(Object.keys(page.data[0]!.actor).sort()).toEqual(['id', 'isActive', 'name', 'role']);
+  expect((await timeline(id).query({ page: 2, limit: 1 })).body.data[0].incidentRevision).toBe(1);
+  expect((await timeline(id).query({ page: 3, limit: 1 })).body.data).toEqual([]);
+  for (const query of [{ limit: 51 }, { page: 0 }, { extra: true }]) await timeline(id).query(query).expect(422);
+  await timeline('bad').expect(400);
+  await timeline(unknownId).expect(404);
+  await admin.remove(id, 2).expect(204);
+  await timeline(id).expect(404);
+  await timeline(id, admin).expect(404);
+  await assign(id, 3, null).expect(404);
+  await move(id, 3, 'INVESTIGATING').expect(404);
+});
+
+it('uses session, origin, CSRF and active account middleware on lifecycle paths', async () => {
+  const { id } = await create();
+  const path = base + '/' + id;
+  await request(app).get(path + '/activities').expect(401);
+  const guest = request.agent(app);
+  const token = (await guest.get('/api/v1/auth/csrf')).body.data.csrfToken;
+  await guest.patch(path + '/status').set('Origin', origin).set('X-CSRF-Token', token).expect(401);
+  await member.agent.patch(path + '/status').set('Origin', origin).expect(403);
+  await assign(id, 1, admin.id).set('X-CSRF-Token', 'bad').expect(403);
+  await move(id, 1, 'INVESTIGATING').set('Origin', 'https://other.example').expect(403);
+  const other = await login('member3');
+  await User.updateOne({ _id: other.id }, { isActive: false });
+  await assign(id, 1, admin.id, other).expect(401);
+  expect(await Activity.countDocuments()).toBe(1);
+});
+
+it.each(['assignment', 'resolution', 'reopening'])('aborts %s if its activity cannot be inserted', async kind => {
+  const { id } = await create();
+  if (kind === 'reopening') await move(id, 1, 'RESOLVED', fixed).expect(200);
+  const before = await Incident.findById(id).lean();
+  const history = await Activity.find().sort('incidentRevision').lean();
+  const collMod = Activity.collection.name;
+  await db.db!.command({ collMod, validator: { incidentRevision: { $lt: 0 } } });
+  try {
+    const response = kind === 'assignment' ? await assign(id, 1, admin.id)
+      : kind === 'resolution' ? await move(id, 1, 'RESOLVED', fixed)
+      : await move(id, 2, 'INVESTIGATING', reason);
+    expect(response.status).toBe(500);
+    error(response, 'INTERNAL_ERROR');
+  } finally {
+    await db.db!.command({ collMod, validator: {} });
+  }
+  expect(await Incident.findById(id).lean()).toEqual(before);
+  expect(await Activity.find().sort('incidentRevision').lean()).toEqual(history);
+});
+
+it.each(['resolve', 'assign', 'edit', 'reassign', 'delete'])('serializes competing %s and lifecycle writes', async kind => {
+  const { id } = await create();
+  if (kind === 'reassign') await assign(id, 1, member.id).expect(200);
+  const revision = kind === 'reassign' ? 2 : 1;
+  const left = kind === 'assign' || kind === 'reassign' ? assign(id, revision, admin.id)
+    : kind === 'edit' ? member.edit(id, { expectedRevision: revision, title: 'Gateway degraded' })
+    : move(id, revision, 'RESOLVED', fixed);
+  const right = kind === 'delete' ? admin.remove(id, revision)
+    : kind === 'assign' ? assign(id, revision, member.id, admin)
+    : move(id, revision, 'RESOLVED', reason, admin);
+  const pair = await Promise.all([left, right]);
+  const winners = pair.filter(result => result.status < 300);
+  expect(winners).toHaveLength(1);
+  const deleted = winners[0]!.status === 204;
+  const loser = pair.find(result => result.status >= 400)!;
+  expect(loser.status).toBe(deleted ? 404 : 409);
+  error(loser, deleted ? 'INCIDENT_NOT_FOUND' : 'REVISION_CONFLICT');
+  if (!deleted) expect(loser.body.error.currentRevision).toBe(revision + 1);
+  const row = await Incident.findById(id).orFail();
+  expect(row.revision).toBe(revision + 1);
+  expect(Boolean(row.deletedAt)).toBe(deleted);
+  expect(await Activity.countDocuments()).toBe(revision + 1);
+  const event = await Activity.findOne({ incidentRevision: revision + 1 }).orFail();
+  if (deleted) expect(event.action).toBe('INCIDENT_DELETED');
+  else if (row.status === 'RESOLVED') expect(event.note).toBe(row.resolutionNote);
+  else if (kind === 'edit') expect(event.changes[0]?.newValue).toBe(row.title);
+  else expect(event.changes[0]?.newValue).toBe(row.assignee?.toString());
 });

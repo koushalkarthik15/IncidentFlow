@@ -7,7 +7,8 @@
 | [01.1](phase-01-1-security-remediation.md) | Remediate dependency findings | Verified |
 | [02](phase-02-authentication.md) | Authentication, authorization and guarded provisioning | Verified |
 | [03](phase-03-incident-crud.md) | Incident CRUD and atomic activity history | Verified |
+| [04](phase-04-incident-lifecycle.md) | Lifecycle, assignment, timeline and guarded fixtures | Complete |
 
-Create later records as work begins. Planned filenames are `phase-04-incident-lifecycle.md`, `phase-05-frontend.md`, `phase-06-dashboard.md`, `phase-07-testing.md`, `phase-08-deployment.md` and `phase-09-final-verification.md`.
+Create later records as work begins. Planned filenames are `phase-05-frontend.md`, `phase-06-dashboard.md`, `phase-07-testing.md`, `phase-08-deployment.md` and `phase-09-final-verification.md`.
 
 See the [development log](../DEVELOPMENT_LOG.md), [architecture](../ARCHITECTURE.md), [verification guide](../TESTING.md) and [AI contributions](../AI_USAGE.md).

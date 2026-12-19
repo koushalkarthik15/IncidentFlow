@@ -12,6 +12,9 @@ the matching Origin and renewed X-CSRF-Token. Base path is /api/v1/incidents.
 | GET /?page=1&limit=20 | Yes | Yes | 200 with data and pagination |
 | GET /:id | Yes | Yes | 200 with data |
 | PATCH /:id | Yes | Yes | 200 with data |
+| PATCH /:id/assignee | Yes | Yes | 200 with updated incident |
+| PATCH /:id/status | Yes | Yes | 200 with updated incident |
+| GET /:id/activities?page=1&limit=20 | Yes | Yes | 200 with events and pagination |
 | DELETE /:id?expectedRevision=2 | No | Yes | 204 empty |
 
 Example creation body and illustrative response
@@ -44,12 +47,12 @@ A PATCH body such as `{"expectedRevision":1,"severity":"SEV2","affectedService":
 returns the same shape at revision 2 with a new updatedAt. Positive numeric
 revisions are mandatory. Reject unknown properties, protected fields,
 operators, arrays and nested queries. Trim titles (5–150 characters) and
-descriptions (10–5000). The initial service set is PAYMENTS and API, and
+descriptions (10–5000). Services are PAYMENTS, API, AUTHENTICATION, DATABASE and NOTIFICATIONS, and
 severities are SEV1 through SEV4. Only those four content fields are editable.
-The immutable reporter comes from the authenticated user. Creation alone
-accepts an optional active assignee ID or null. IDs use 24 hex digits.
-Only OPEN and INVESTIGATING incidents can be edited. RESOLVED is reserved
-for lifecycle workflows. Resolution and deletion fields start null.
+The immutable reporter comes from the authenticated user. Creation accepts
+an optional active assignee ID or null. IDs use 24 hex digits. Only OPEN and
+INVESTIGATING incidents can be edited or reassigned. Resolution and deletion
+fields start null.
 
 An empty list returns
 `{"data":[],"pagination":{"page":1,"limit":20,"total":0,"totalPages":0,"hasNext":false,"hasPrevious":false}}`.
@@ -58,6 +61,72 @@ share the deletedAt=null predicate. Separate reads may observe concurrent
 changes. Offset pagination can shift between requests. One projected user
 lookup per nonempty page includes deactivated historical references without
 email, hashes or session data.
+
+### Lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> OPEN
+    OPEN --> INVESTIGATING : INVESTIGATION_STARTED
+    OPEN --> RESOLVED : INCIDENT_RESOLVED
+    INVESTIGATING --> RESOLVED : INCIDENT_RESOLVED
+    RESOLVED --> INVESTIGATING : INCIDENT_REOPENED
+```
+
+Dedicated routes keep generic edits from bypassing status-dependent rules.
+Self-transitions and all returns to OPEN produce 409 INVALID_TRANSITION.
+Starting an investigation takes no note. Resolution requires a trimmed
+5–2000 character note. The server saves it and the resolution time.
+Reopening requires a trimmed 5–1000 character reason. It preserves that
+reason and both previous values in history, clearing current resolution
+fields because the incident is active again. Neither operation changes the
+reporter or assignee. Future resolution duration for currently resolved
+incidents uses latest resolvedAt minus original createdAt. No aggregation runs.
+
+Example PATCH bodies in sequence
+
+| Suffix | JSON request | Result inside data |
+| --- | --- | --- |
+| /assignee | `{"expectedRevision":1,"assigneeId":"660000000000000000000001"}` | Revision 2 with a safe assignee summary |
+| /assignee | `{"expectedRevision":2,"assigneeId":null}` | Revision 3 with null assignee |
+| /status | `{"expectedRevision":3,"status":"INVESTIGATING"}` | Revision 4, investigation started |
+| /status | `{"expectedRevision":4,"status":"RESOLVED","note":"Verified checkout after rollback."}` | Revision 5 with a server timestamp |
+| /status | `{"expectedRevision":5,"status":"INVESTIGATING","note":"Errors returned during peak traffic."}` | Revision 6 with resolution fields null |
+
+Any active user may assign themselves, replace an inactive owner, choose
+another active user or clear ownership. Status and severity stay unchanged.
+An unchanged assignee returns 422 NO_CHANGES. A missing or inactive target
+account returns 422 INVALID_ASSIGNEE. Invalid request shapes return 422
+VALIDATION_ERROR. Reopen a resolved incident before assigning or editing
+it (409 INCIDENT_RESOLVED).
+
+New ownership events always use ASSIGNMENT_CHANGED. Reads normalize
+legacy INCIDENT_ASSIGNED labels without rewriting storage. The change
+captures both IDs or null. Status events record status and, where applicable,
+resolvedAt and resolutionNote changes together. Dates use ISO strings.
+
+Example GET /:id/activities?page=1&limit=1 immediately after assignment
+
+```json
+{
+  "data": [{
+    "id": "650000000000000000000002",
+    "incidentId": "660000000000000000000010",
+    "actor": {"id":"660000000000000000000001","name":"Daniel Kim","role":"MEMBER","isActive":true},
+    "action": "ASSIGNMENT_CHANGED",
+    "changes": [{"field":"assigneeId","previousValue":null,"newValue":"660000000000000000000001"}],
+    "note": null, "incidentRevision": 2, "createdAt": "2026-01-01T00:05:00.000Z"
+  }],
+  "pagination": {"page":1,"limit":1,"total":2,"totalPages":2,"hasNext":true,"hasPrevious":false}
+}
+```
+
+Separate activities keep growing history off the incident document. The
+timeline checks visibility, caps the query at the observed incident revision
+and scans the compound index in reverse revision order. Page and limit use
+the incident list defaults and bounds. A single projected lookup supplies
+current actor summaries including inactive users. Deleted or missing incidents
+return 404 even to admins. New writes can shift offsets between requests.
 
 ### Persistence and failure behavior
 
@@ -68,7 +137,7 @@ email, hashes or session data.
 - Initialize both collections and verify the unique (incidentId, incidentRevision)
   index before serving writes. Incident.revision replaces __v. Each write
   uses one session and sequential operations. A conditional update matches
-  ID, visible state and expected revision, plus the observed status for edits.
+  ID, visible state and expected revision, plus the observed status for all mutations.
   One atomic increment covers the whole change. A retry rereads the row and
   compares again before recording the previous values. No response is sent
   from inside the callback.
@@ -94,7 +163,7 @@ routes retain their string error format.
 | 401 | UNAUTHENTICATED |
 | 403 | FORBIDDEN for role, CSRF or origin |
 | 404 | INCIDENT_NOT_FOUND including deleted records |
-| 409 | REVISION_CONFLICT or INCIDENT_RESOLVED |
+| 409 | REVISION_CONFLICT, INVALID_TRANSITION or INCIDENT_RESOLVED |
 | 422 | VALIDATION_ERROR, EMPTY_PATCH, NO_CHANGES or INVALID_ASSIGNEE |
 | 500 | INTERNAL_ERROR without database details |
 
@@ -167,3 +236,15 @@ member hostname. The seed checks the connected database before initializing
 the user model, then checks deterministic IDs and email addresses for
 conflicts before inserting missing accounts. Reruns preserve existing
 password hashes, roles and activation settings.
+
+### Incident fixture identity
+
+The developer-only seed script runs guarded account provisioning first.
+Array position fixes each incident ID and creation event ID. Keep fixture
+order stable. A matching creation event and immutable reporter identify a
+rerun even after soft deletion. Collisions and orphaned events stop the run.
+Each missing fixture commits with its entire history. An inactive target
+assignee blocks that insertion. Earlier commits remain intact. The generator
+uses one clock reading and creation times 1–24 days earlier, with events
+7–53 minutes apart. Only historical saves disable Mongoose's automatic
+timestamps. See [seed instructions](TESTING.md#phase-4-development-seed).

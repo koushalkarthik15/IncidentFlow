@@ -1,8 +1,10 @@
 import { type ClientSession, type Connection, Types } from 'mongoose';
 import {
+  activityDto, status, type ActivityPage, type AssignmentInput, type StatusInput,
   editableFields, incidentDto, type ActivityAction, type ActivityChange,
   type CreateIncident, type EditIncident, type IncidentPage, type ListQuery,
 } from '@incidentflow/shared/incidents';
+import { assignmentChange, creationChanges, transition } from './lifecycle.js';
 import { incidents } from './incident.model.js';
 import { activities } from '../activities/activity.model.js';
 import { users } from '../users/user.model.js';
@@ -25,12 +27,16 @@ export async function incidentService(db: Connection) {
     throw new Error('Missing unique incident revision index');
   }
 
-  async function present(rows: Incident[], session?: ClientSession) {
-    const ids = rows.flatMap(row => [row.reporter, row.assignee]).filter(Boolean);
+  async function summariesFor(ids: Types.ObjectId[], session?: ClientSession) {
     const people = await User.find({ _id: { $in: ids } }).select('name role isActive')
       .session(session ?? null).lean();
-    const summaries = new Map(people.map(({ _id, name, role, isActive }) =>
+    return new Map(people.map(({ _id, name, role, isActive }) =>
       [_id.toString(), { id: _id.toString(), name, role, isActive }]));
+  }
+
+  async function present(rows: Incident[], session?: ClientSession) {
+    const ids = rows.flatMap(row => row.assignee ? [row.reporter, row.assignee] : [row.reporter]);
+    const summaries = await summariesFor(ids, session);
     return rows.map(row => incidentDto.parse({
       id: row._id.toString(), title: row.title, description: row.description,
       affectedService: row.affectedService, severity: row.severity, status: row.status,
@@ -42,9 +48,9 @@ export async function incidentService(db: Connection) {
   }
 
   async function record(row: Incident, actorId: string, action: ActivityAction,
-    changes: ActivityChange[], session: ClientSession) {
+    changes: ActivityChange[], session: ClientSession, note: string | null = null) {
     await new Activity({
-      incidentId: row._id, actorId, action, changes, incidentRevision: row.revision,
+      incidentId: row._id, actorId, action, changes, note, incidentRevision: row.revision,
     }).save({ session });
   }
 
@@ -57,14 +63,7 @@ export async function incidentService(db: Connection) {
       const row = await new Incident({
         ...fields, reporter: actorId, assignee: assigneeId ?? null,
       }).save({ session });
-      const changes: ActivityChange[] = editableFields.map(field => ({
-        field, previousValue: null, newValue: row[field],
-      }));
-      changes.push({ field: 'status', previousValue: null, newValue: row.status });
-      if (row.assignee) changes.push({
-        field: 'assigneeId', previousValue: null, newValue: row.assignee.toString(),
-      });
-      await record(row, actorId, 'INCIDENT_CREATED', changes, session);
+      await record(row, actorId, 'INCIDENT_CREATED', creationChanges(input), session);
       return (await present([row], session))[0]!;
     });
   }
@@ -87,7 +86,37 @@ export async function incidentService(db: Connection) {
     return (await present([row]))[0]!;
   }
 
-  type Mutation = { kind: 'edit'; input: EditIncident } | { kind: 'delete'; input: { expectedRevision: number } };
+  async function timeline(id: string, { page, limit }: ListQuery): Promise<ActivityPage> {
+    const row = await Incident.findOne({ _id: id, deletedAt: null }).select('revision').lean();
+    if (!row) throw missing();
+    // Freeze the upper bound at the visible revision, including during concurrent deletion.
+    const filter = { incidentId: row._id, incidentRevision: { $lte: row.revision } };
+    const total = await Activity.countDocuments(filter);
+    const totalPages = Math.ceil(total / limit);
+    const events = page > totalPages ? [] : await Activity.find(filter)
+      .sort({ incidentRevision: -1 }).skip((page - 1) * limit).limit(limit).lean();
+    const actors = events.length ? await summariesFor(events.map(event => event.actorId)) : undefined;
+    const data = events.map(event => {
+      const action: string = event.action;
+      return activityDto.parse({
+        id: event._id.toString(), incidentId: event.incidentId.toString(),
+        actor: actors?.get(event.actorId.toString()),
+        action: action === 'INCIDENT_ASSIGNED' ? 'ASSIGNMENT_CHANGED' : action,
+        changes: event.changes.map(({ field, previousValue, newValue }) =>
+          ({ field, previousValue, newValue })),
+        note: event.note ?? null, incidentRevision: event.incidentRevision,
+        createdAt: event.createdAt.toISOString(),
+      });
+    });
+    return { data, pagination: {
+      page, limit, total, totalPages, hasNext: page < totalPages, hasPrevious: page > 1,
+    } };
+  }
+
+  type Mutation = { kind: 'edit'; input: EditIncident }
+    | { kind: 'assign'; input: AssignmentInput }
+    | { kind: 'status'; input: StatusInput }
+    | { kind: 'delete'; input: { expectedRevision: number } };
   function mutate(id: string, actorId: string, mutation: Mutation) {
     return db.transaction(async session => {
       const row = await Incident.findOne({ _id: id, deletedAt: null }).session(session);
@@ -95,8 +124,31 @@ export async function incidentService(db: Connection) {
       const revision = mutation.input.expectedRevision;
       if (row.revision !== revision) throw conflict(row.revision);
       const changes: ActivityChange[] = [];
-      const fields: Record<string, string | Date | Types.ObjectId> = {};
-      if (mutation.kind === 'edit') {
+      const fields: Record<string, string | Date | Types.ObjectId | null> = {};
+      let action: ActivityAction;
+      let note: string | null = null;
+      if (mutation.kind === 'status') {
+        const change = transition({
+          status: status.parse(row.status), resolvedAt: row.resolvedAt ?? null,
+          resolutionNote: row.resolutionNote ?? null,
+        }, mutation.input, new Date());
+        Object.assign(fields, change.fields);
+        changes.push(...change.changes);
+        action = change.action;
+        note = change.note;
+      } else if (mutation.kind === 'assign') {
+        if (row.status === 'RESOLVED') {
+          throw new ApiError(409, 'INCIDENT_RESOLVED', 'Reopen the incident before assigning it.');
+        }
+        const target = mutation.input.assigneeId?.toLowerCase() ?? null;
+        if (target && !await User.exists({ _id: target, isActive: true }).session(session)) {
+          throw new ApiError(422, 'INVALID_ASSIGNEE', 'Assignee must be an active user.');
+        }
+        changes.push(assignmentChange(row.assignee?.toString() ?? null, target));
+        fields.assignee = target ? new Types.ObjectId(target) : null;
+        action = 'ASSIGNMENT_CHANGED';
+      } else if (mutation.kind === 'edit') {
+        action = 'INCIDENT_UPDATED';
         if (row.status === 'RESOLVED') {
           throw new ApiError(409, 'INCIDENT_RESOLVED', 'Resolved incidents cannot be edited.');
         }
@@ -108,6 +160,7 @@ export async function incidentService(db: Connection) {
         }
         if (!changes.length) throw new ApiError(422, 'NO_CHANGES', 'No fields changed.');
       } else {
+        action = 'INCIDENT_DELETED';
         const now = new Date();
         fields.deletedAt = now;
         fields.deletedBy = new Types.ObjectId(actorId);
@@ -120,16 +173,15 @@ export async function incidentService(db: Connection) {
       // A write conflict causes the driver to rerun the entire callback on a fresh snapshot.
       const updated = await Incident.findOneAndUpdate({
         _id: id, revision, deletedAt: null,
-        ...(mutation.kind === 'edit' ? { status: row.status } : {}),
+        status: row.status,
       }, { $set: fields, $inc: { revision: 1 } }, {
         session, returnDocument: 'after', runValidators: true,
       });
       if (!updated) throw conflict(row.revision);
-      await record(updated, actorId, mutation.kind === 'edit' ? 'INCIDENT_UPDATED' : 'INCIDENT_DELETED',
-        changes, session);
-      if (mutation.kind === 'edit') return (await present([updated], session))[0]!;
+      await record(updated, actorId, action, changes, session, note);
+      if (mutation.kind !== 'delete') return (await present([updated], session))[0]!;
     });
   }
 
-  return { create, list, detail, mutate };
+  return { create, list, detail, mutate, timeline };
 }

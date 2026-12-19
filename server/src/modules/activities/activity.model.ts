@@ -5,7 +5,7 @@ const change = new Schema({
   field: { type: String, enum: changeField.options, required: true },
   previousValue: { type: String, maxlength: 5000, default: null },
   newValue: { type: String, maxlength: 5000, default: null },
-}, { _id: false, strict: 'throw' });
+}, { _id: false, versionKey: false, strict: 'throw' });
 
 const schema = new Schema({
   incidentId: { type: Schema.Types.ObjectId, ref: 'Incident', required: true },

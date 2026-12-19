@@ -1,8 +1,9 @@
 # IncidentFlow
 
 IncidentFlow provides a React health page and an authenticated Express API
-for incident CRUD. MongoDB stores each revision and its history atomically.
-Incident screens and workflow transitions are deferred.
+for incident CRUD, assignment, investigation, resolution, reopening and
+paginated activity history. Each revision and its event commit together.
+The incident UI is deferred.
 
 Start with the [phase index](docs/phases/README.md), [development log](docs/DEVELOPMENT_LOG.md)
 or [incident API and examples](docs/ARCHITECTURE.md#incident-api).
@@ -25,32 +26,14 @@ if (-not $env:SESSION_SECRET) {
 }
 ```
 
-### Optional development demo accounts
+### Optional development seed
 
-Both targets require NODE_ENV=development, ALLOW_DEMO_SEED=true and a unique
-15–128 character DEMO_PASSWORD. The database must be exactly `incidentflow_dev`.
+`npm.cmd run seed` can write four demo accounts, 24 incidents and their
+histories to a development replica set. Review the [target safeguards,
+opt-ins and verification steps](docs/TESTING.md#phase-4-development-seed)
+before running it. No seed runs at startup.
 
-- **Local** — Use localhost or 127.0.0.1 as in .env.example. An optional
-  port and replicaSet parameter are supported. Leave ALLOW_ATLAS_SEED=false.
-- **Atlas** — Use an existing mongodb+srv URI in MONGODB_URI with the explicit
-  database path `/incidentflow_dev` before any query string. Set ALLOW_ATLAS_SEED=true
-  and ATLAS_SEED_ALLOWED_HOST to the exact SRV hostname from the approved
-  development cluster. Enter only the hostname, without credentials, scheme,
-  port, path or wildcard. Supported query options are retryWrites, w, appName,
-  authSource and readPreference. Use a database user scoped to incidentflow_dev.
-  Confirm the development cluster independently before enabling writes.
-
-Run `npm.cmd run seed` only when ready to insert demo accounts. The command
-checks the database and original SRV hostname before initializing the user
-model. A resolved replica member can have a different hostname. Disable
-both opt-ins and remove DEMO_PASSWORD afterward. The server never seeds at startup.
-
-The four addresses are admin, member1, member2 and member3 at
-`@incidentflow.example`. All share the initial password, including the
-administrator. Keep the database private and never reuse this password.
-Each record has an independent salt. Reruns insert missing records only,
-preserve changes and refuse conflicting identifiers or email addresses.
-An interrupted run may be resumed. Changing DEMO_PASSWORD cannot reset an account.
+### Run the application
 
 Run `npm.cmd run dev` and visit http://127.0.0.1:5173. Vite proxies /api to
 Express. For a local built preview, stop development, set APP_ORIGIN to
